@@ -6,7 +6,7 @@
   if (window.top !== window.self || window.__SX_FEED__) return;
   window.__SX_FEED__ = 'app';
 
-  const VERSION = '2.3.1';
+  const VERSION = '2.3.2';
 
   /* ───────────────────────── utilidades ───────────────────────── */
   const $ = (s, r = document) => r.querySelector(s);
@@ -1445,7 +1445,7 @@
   .root.ui3 .srcp>i{grid-column:3;grid-row:1;align-self:end;width:14px;height:14px;margin-bottom:3px;color:var(--mut);}
   .root.ui3 .srcp .srs{display:block;grid-column:2 / 4;grid-row:2;align-self:start;font-size:12px;font-weight:500;line-height:1.35;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
   .root.ui3 .srcp .srs:empty{display:none;}
-  .root.ui3 .srcp:has(.srs:empty) span,.root.ui3 .srcp:has(.srs:empty)>i{grid-row:1 / 3;align-self:center;margin-bottom:0;}
+  .root.ui3 .srcp.nosub span,.root.ui3 .srcp.nosub>i{grid-row:1 / 3;align-self:center;margin-bottom:0;}
   .root.ui3 .srcp.chg .sdot{display:block;position:absolute;left:35px;top:6px;width:9px;height:9px;border-radius:50%;background:var(--acc);box-shadow:0 0 0 2px #1b1b22;}
   /* siluetas mientras carga (sin animación: no gastan) */
   .root.ui3 .sk{display:block;border-radius:8px;background:linear-gradient(90deg,var(--s2),var(--s3) 50%,var(--s2));}
@@ -1667,9 +1667,10 @@
     .root.ui3 .sqb{height:46px;border-radius:14px;background:var(--s2);}
     .root.ui3 .srt{height:auto;margin:6px 0 12px 4px;font-size:34px;font-weight:850;letter-spacing:-.025em;line-height:1.1;}
     /* en Home no va el mini: ya está «Sigue escuchando» */
-    .root.ui3 .app.over.hm .mini{display:none;}
-    .root.ui3 .app.hm.has-cur .pg{padding-bottom:var(--sb);}
-    .root.ui3 .app.hm .toasts,.root.ui3 .app.hm.has-cur .toasts{bottom:calc(var(--sb) + 14px);}
+    .root.ui3 .app.over.nomini .mini{display:none;}
+    .root.ui3 .app.nomini.has-cur .pg{padding-bottom:var(--sb);}
+    .root.ui3 .app.nomini.has-cur .srch{padding-bottom:calc(var(--sb0) + 56px);}
+    .root.ui3 .app.nomini .toasts,.root.ui3 .app.nomini.has-cur .toasts{bottom:calc(var(--sb) + 14px);}
     /* barra de pestañas */
     .root.ui3 .tabs{background:#0d0d11;}
     .root.ui3 .tabs button{gap:3px;font-size:10.5px;font-weight:600;color:rgba(244,244,247,.5);}
@@ -1823,6 +1824,8 @@
     app.classList.toggle('over', overOn());
     // 2.2 · Diseño 2: en Home no va el mini (ya está «Sigue escuchando»)
     app.classList.toggle('hm', ui3() && pgOn() && pgStack[pgStack.length - 1].id === 'home');
+    // 2.3.2: tampoco en la pantalla del buscador ni en la pestaña Chat (sí en los resultados de una búsqueda)
+    app.classList.toggle('nomini', ui3() && (app.classList.contains('hm') || (pgOn() && pgStack[0].id.indexOf('chat') === 0) || !!(srchEl && srchEl.classList.contains('on'))));
     if (ui3()) setTimeout(folCommit, 0); // Seguidos que estaba debajo de una pantalla ya se ve (si no se ha ido a otra lista)
   };
 
@@ -1980,12 +1983,12 @@
     ctxEl.addEventListener('click', () => setView('list'));
     $('.bplay', sr).addEventListener('click', togglePlay);
     $('.bnext', sr).addEventListener('click', () => step(1, true));
-    $('.bprev', sr).addEventListener('click', () => step(-1, true));
+    $('.bprev', sr).addEventListener('click', () => prevTap(true));
     $('.b15', sr).addEventListener('click', () => seekBy(-skipBack()));
     $('.f30', sr).addEventListener('click', () => seekBy(skipFwd()));
     $('.mplay', sr).addEventListener('click', togglePlay);
     $('.mnext', sr).addEventListener('click', () => step(1, true));
-    $('.mprev', sr).addEventListener('click', () => step(-1, true));
+    $('.mprev', sr).addEventListener('click', () => prevTap(true));
     $('.mexp', sr).addEventListener('click', showCurrentInFeed);
     $('.mfav', sr).addEventListener('click', () => current && toggleFav(current));
     $('.mm', sr).addEventListener('click', showCurrentInFeed);
@@ -2535,6 +2538,9 @@
   }
   // Diseño nuevo: la barra de pestañas. Desde la 2.1, Buscar y Ajustes son pantallas propias.
   function tabGo(t) {
+    // 2.3.2 (Diseño 2): si suena algo de otra lista que se dejó (la cola), Feed lleva a esa canción en su lista, como ^ del
+    // mini; antes enseñaba el feed de la lista que se mira y, como en el feed suena lo que se ve, cambiaba de canción.
+    if (t === 'feed' && ui3() && queueOn()) { closeSheets(); showCurrentInFeed(); paintTabs(); return; }
     if (t === 'feed' || t === 'list') {
       const was = overOn() || !!$('.sheet.on', root);
       closeSheets();
@@ -2963,7 +2969,9 @@
       const KIC = { artist: 'user', label: 'tag', release: 'disc', search: 'search2', genre: 'note', similar: 'spark', chat: 'chat2', max: 'crown' };
       const k = cur ? (cur.kind === 'section' || cur.key === 'votes' ? SIC[cur.key] : KIC[cur.kind]) : null;
       $('.srcp .sic', root).innerHTML = ICON[k || 'list2'];
-      $('.srcp .srs', root).textContent = !cur ? '' : cur.canFilter ? describeFilters(cur.filters) : cur.key === 'followed' ? 'Sin filtros' : kindName(cur) || (cur.key === 'votes' ? 'Tus votos' : '');
+      const sub = !cur ? '' : cur.canFilter ? describeFilters(cur.filters) : cur.key === 'followed' ? 'Sin filtros' : kindName(cur) || (cur.key === 'votes' ? 'Tus votos' : '');
+      $('.srcp .srs', root).textContent = sub;
+      $('.srcp', root).classList.toggle('nosub', !sub); // 2.3.2: en vez de :has(.srs:empty), que Safari no recalculaba
       $('.srcp', root).classList.toggle('chg', !!(cur && cur.canFilter && cur.filters && comboKey(cur.filters) !== comboKey(defFilters)));
     }
     // en el feed, una etiqueta con dónde estás (salvo en la sección de siempre)
@@ -3100,6 +3108,7 @@
   }
   function applyDoc(s, doc, finalUrl) {
     const info = readDoc(doc, s.url);
+    if (s.key === 'favs' && ui3() && !info.next && info.tracks.length) favListFrom(info.tracks, true); // 2.3.2: Mis favoritos entera
     // ¿Soundeo ha contestado con otra página? En las de la cuenta (seguidos, favoritos, descargas) eso es que no hay sesión.
     let rp = '';
     let fp = '';
@@ -3939,6 +3948,12 @@
     const r = listRowById(id);
     if (r && r.scrollIntoView) r.scrollIntoView({ block: 'nearest' });
     return true;
+  }
+  // 2.3.2 (Diseño 2): ⏮ con más de 5 s de canción la vuelve a empezar; antes, va a la anterior (como Spotify).
+  // Solo los botones (en la app y en la pantalla bloqueada); deslizar sigue yendo a la anterior.
+  function prevTap(userGesture) {
+    if (ui3() && current && audio && audio.currentTime > 5) { seekTo(0); return; }
+    step(-1, userGesture);
   }
   function step(d, userGesture) {
     if (queueOn()) { stepQueue(d, userGesture ? true : wantPlay); return; }
@@ -4865,7 +4880,7 @@
     h('play', () => { wantPlay = true; audio.play().catch(() => {}); });
     h('pause', () => { wantPlay = false; audio.pause(); });
     h('nexttrack', () => step(1, false));
-    h('previoustrack', () => step(-1, false));
+    h('previoustrack', () => prevTap(false));
     h('seekbackward', () => seekBy(-skipBack()));
     h('seekforward', () => seekBy(skipFwd()));
     h('seekto', (d) => { if (d && d.seekTime != null) seekTo(d.seekTime); });
@@ -4922,6 +4937,7 @@
   };
   function setFavKnown(id, on, t) {
     favKnown.set(id, !!on);
+    if (favList) { if (on) favList.ids.add(String(id)); else favList.ids.delete(String(id)); }
     if (t) t.fav = !!on;
     const b = origFav({ id });
     if (b) b.classList.toggle('favored', !!on);
@@ -5039,6 +5055,44 @@
       const s = b.querySelector('span');
       if (s) s.textContent = on ? 'Guardada' : 'Guardar';
     });
+  }
+  // 2.3.2 (Diseño 2): las canciones guardadas (Max y chat) no saben si son favoritas tuyas. Se mira en «Mis favoritos» de
+  // Soundeo: la misma petición que esa lista (hasta 3 páginas), guardada 10 min; si se acaba de abrir esa lista entera, vale
+  // esa. No se pregunta canción por canción: `/tracks/status` la marcaría como escuchada en la web.
+  let favList = null; // { t, ids: Set, full }
+  let favListBusy = null;
+  function favListFrom(tr, full) { favList = { t: Date.now(), ids: new Set(tr.map((x) => String(x.id))), full: !!full }; }
+  function favListGet() {
+    if (favList && favList.full && Date.now() - favList.t < 10 * 60000) return Promise.resolve(favList);
+    if (favListBusy) return favListBusy;
+    const all = [];
+    let url = location.origin + '/account/favorites';
+    let n = 0;
+    const page = () => fetchDoc(url).then(({ doc, finalUrl }) => {
+      let fp = '';
+      try { fp = new URL(finalUrl, location.href).pathname; } catch (e) {}
+      if (fp && !/\/account\/favorites/.test(fp)) throw new Error('sin sesión');
+      const info = readDoc(doc, url);
+      all.push(...info.tracks);
+      n++;
+      if (info.next && n < 3) { url = info.next; return page(); }
+      return !info.next;
+    });
+    favListBusy = page().then((full) => { favListFrom(all, full); return favList; }).finally(() => { favListBusy = null; });
+    return favListBusy;
+  }
+  function favStoredSync(s) {
+    if (!ui3() || !s || (s.kind !== 'max' && s.kind !== 'chat') || !s.tracks.length) return;
+    favListGet().then((fl) => {
+      s.tracks.forEach((t) => {
+        if (favPending.has(t.id) || favKnown.has(t.id)) return; // lo que ya se sabe (un toque o lo que dijo Soundeo al sonar) manda
+        const on = fl.ids.has(String(t.id));
+        if (!on && !fl.full) return; // sin la lista entera, una que no sale no se puede dar por no favorita
+        favKnown.set(t.id, on);
+        t.fav = on;
+        repaintFav(t.id);
+      });
+    }).catch(() => {});
   }
   function repaintFav(id) {
     const t = byId.get(id) || (current && current.id === id ? current : null);
@@ -5377,8 +5431,6 @@
     const opts = [];
     const m = metaCache[t.id];
     if (ui3()) {
-      const mx = isMax(t);
-      opts.push({ label: mx ? 'Quitar de Max' : 'Añadir a Max', hint: mx ? 'Está en tu lista Max' : 'Tu lista de las que más te gustan', icon: mx ? 'crownOn' : 'crown', cls: 'omax', fn: () => toggleMax(t) });
       opts.push({ label: 'Enviar a un chat', hint: 'A una de tus conversaciones', icon: 'send', cls: 'osend', fn: () => sendToChat(t) });
     }
     if (m && m.ar && m.ar.length) m.ar.slice(0, 4).forEach((a) => opts.push({ label: a[1], hint: 'Artista · ver sus tracks', icon: 'user', fn: () => openSource(artistDesc(a[0], a[1]), { view: 'list' }) }));
@@ -6369,6 +6421,7 @@
       s.title = c ? c.name : s.title || 'Chat';
       s.msg = 'En esta conversación aún no hay canciones.';
     }
+    favStoredSync(s);
     s.mode = 'all';
     s.hidden = new Set();
     s.loaded = true;
