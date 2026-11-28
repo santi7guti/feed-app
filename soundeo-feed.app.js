@@ -6,7 +6,7 @@
   if (window.top !== window.self || window.__SX_FEED__) return;
   window.__SX_FEED__ = 'app';
 
-  const VERSION = '2.3.2';
+  const VERSION = '2.3.3';
 
   /* ───────────────────────── utilidades ───────────────────────── */
   const $ = (s, r = document) => r.querySelector(s);
@@ -1682,6 +1682,8 @@
   /* 2.3 · estrella encendida en coral (con el Diseño 2 se perdía el fondo amarillo y quedaba la estrella en negro) */
   .root.ui3 .rbtn.fav.on{background:rgba(255,255,255,.1);color:var(--acc);}
   .root.ui3 .rb.rfav.on{color:var(--acc);}
+  .root.ui3 .rb.rmax{margin-right:-6px;}
+  .root.ui3 .rb.rmax.on{color:#e0409a;}
   /* 2.3 · Max: corona en granate casi violeta, a la izquierda de la estrella (40 px, centrada con ella) */
   .root.ui3 .rail{position:relative;}
   .root.ui3 .rbtn.max{position:relative;color:#ffd3ea;background:radial-gradient(circle at 50% 45%,rgba(120,20,80,.38),rgba(255,255,255,.07) 72%);}
@@ -4064,6 +4066,7 @@
     return `<div class="row${isHeard(t) ? ' heard' : ''}${current && current.id === t.id ? ' cur' : ''}" data-id="${esc(t.id)}">` +
       `<img class="rc" alt="" loading="lazy" decoding="async" src="${esc(src)}" data-fb="${esc(t.cover)}">` +
       `<div class="rm"><div class="rt">${isNewFol(t) ? '<em class="rnew">NUEVA</em>' : ''}${esc(t.name)}${t.mix ? ' <small>' + esc(t.mix) + '</small>' : ''}</div><div class="ra">${esc(t.artist)}</div><div class="rx">${ui3() ? rowMeta3(t) : esc(metaLine(t))}</div></div>` +
+      (ui3() && cur && cur.kind === 'max' ? `<button class="rb rmax${isMax(t) ? ' on' : ''}" aria-label="Max" aria-pressed="${isMax(t)}"><i>${isMax(t) ? ICON.crownOn : ICON.crown}</i></button>` : '') +
       `<button class="rb rfav${fav ? ' on' : ''}" aria-label="Guardar"><i>${fav ? ICON.starOn : ICON.star}</i></button>` +
       (t.downloads.length ? `<button class="rb rdl${done ? ' done' : ''}" aria-label="Descargar">${i(done ? 'check' : 'dl')}</button>` : t.vote ? `<button class="rb rvote${isVoted(t) ? ' on' : ''}" aria-label="Me gusta">${voteInner(t)}</button>` : '') +
       '</div>';
@@ -4524,6 +4527,7 @@
       const x = rowOf(e);
       if (!x || !x.t) return;
       if (e.target.closest('.rfav')) toggleFav(x.t);
+      else if (e.target.closest('.rmax')) toggleMax(x.t);
       else if (e.target.closest('.rdl')) askDownload(x.t);
       else if (e.target.closest('.rvote')) vote(x.t);
       else playFromList(x.t);
@@ -6443,7 +6447,7 @@
   }
   function paintMax(scope, t) {
     const on = isMax(t);
-    scope.querySelectorAll('.max').forEach((b) => {
+    scope.querySelectorAll('.max, .rmax').forEach((b) => {
       b.classList.toggle('on', on);
       const ic = b.querySelector('i');
       if (ic) ic.innerHTML = on ? ICON.crownOn : ICON.crown;
@@ -6454,6 +6458,8 @@
     const c = cardById(id);
     const t = byId.get(id) || (current && current.id === id ? current : null);
     if (c && t) paintMax(c, t);
+    const r = t && listRowById(id); // 2.3.3: la corona de cada fila en Max (quitada se queda en la lista hasta volver a abrirla)
+    if (r) paintMax(r, t);
   }
   function toggleMax(t) {
     if (!t || !t.id) return;
