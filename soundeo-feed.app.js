@@ -6,7 +6,7 @@
   if (window.top !== window.self || window.__SX_FEED__) return;
   window.__SX_FEED__ = 'app';
 
-  const VERSION = '2.3.3';
+  const VERSION = '2.4.0';
 
   /* ───────────────────────── utilidades ───────────────────────── */
   const $ = (s, r = document) => r.querySelector(s);
@@ -57,31 +57,43 @@
     autoOpen: true,
     preload: true,
     startSection: 'avail',
-    immersive: false,
-    ui2: false, // diseño nuevo (2.0): pestañas abajo; apagado hasta que se pruebe en el iPhone
-    // 2.1 (se cambian en las pantallas de Ajustes del diseño nuevo; los valores de siempre son los de aquí)
+    immersive: true, // «Esconder la barra de Safari» (2.4: encendido de fábrica)
     skipBack: 15, // segundos del botón de salto atrás
     skipFwd: 30, // y del de salto adelante
     keyFmt: 'both', // tono: 'both' («8A Amin»), 'cam' («8A») o 'mus' («Amin»)
     dense: false, // lista compacta
     bigText: false, // letra grande
-    // 2.2 · «Diseño 2» (el pulido): escondido hasta que se desbloquea tocando 5 veces la versión en Ajustes
-    ui3: false,
-    ui3Unlocked: false,
-    tabLayout: 'settings', // quinta pestaña del Diseño 2: 'settings' (Ajustes) o 'list' (Lista; Ajustes, desde Home)
+    tabLayout: 'list', // quinta pestaña: 'list' (Lista; Ajustes, desde Home) o 'settings' (Ajustes; Feed / Lista arriba)
   };
   let defFilters = Object.assign({}, DEFAULT_FILTERS, LS.get('filters', {}));
   let prefs = Object.assign({}, DEFAULT_PREFS, LS.get('prefs', {}));
   const savePrefs = () => LS.set('prefs', prefs);
+  // 2.4 · el Diseño 2 es el único. Una sola vez, a todos (también a quien lo tenía puesto): barra de pestañas «Lista» y
+  // «Esconder la barra de Safari» encendido. Los ajustes de los diseños de antes (ui2, ui3, ui3Unlocked) se olvidan, y
+  // quien venía del diseño de siempre se queda con lo que veía: los ajustes de la 2.1 (saltos, tono, lista compacta y letra
+  // grande) solo contaban con el diseño nuevo, así que si guardó otros al probarlo, vuelven a los de fábrica.
+  // La marca va aparte (`v24`), no dentro de `prefs`: una pestaña que aún tenga la 2.3.3 abierta guarda sus `prefs` enteros
+  // y, si la marca fuera dentro, la borraría y el cambio se repetiría encima de lo que el usuario hubiera elegido después.
+  {
+    const OLD = ['v24', 'ui2', 'ui3', 'ui3Unlocked'];
+    const had = OLD.some((k) => k in prefs);
+    const was2 = !!prefs.ui2;
+    const done = !!prefs.v24; // (las pruebas de antes la traen en prefs, para seguir con los ajustes con los que se escribieron)
+    OLD.forEach((k) => { delete prefs[k]; });
+    if (!LS.get('v24', 0)) {
+      if (!done) {
+        if (!was2) ['skipBack', 'skipFwd', 'keyFmt', 'dense', 'bigText'].forEach((k) => { prefs[k] = DEFAULT_PREFS[k]; });
+        prefs.tabLayout = 'list';
+        prefs.immersive = true;
+      }
+      LS.set('v24', 1);
+      savePrefs();
+    } else if (had) savePrefs();
+  }
   const clampInt = (v, lo, hi, def) => { const n = parseInt(v, 10); return isFinite(n) ? Math.max(lo, Math.min(hi, n)) : def; };
-  // Los ajustes de la 2.1 solo cuentan con el diseño nuevo, que es donde se cambian: al apagarlo, todo vuelve a como era.
-  const pref2 = (k) => (prefs.ui2 ? prefs[k] : DEFAULT_PREFS[k]);
-  // 2.2 · Diseño 2: va siempre encima del diseño nuevo (usa sus pestañas y sus pantallas por capas)
-  if (prefs.ui3 && !prefs.ui2) prefs.ui3 = false;
-  const ui3 = () => !!(prefs.ui3 && prefs.ui2);
-  const tabsB = () => ui3() && prefs.tabLayout === 'list'; // pestañas Home, Feed, Lista, Buscar, Chat
-  const skipBack = () => clampInt(pref2('skipBack'), 1, 99, 15);
-  const skipFwd = () => clampInt(pref2('skipFwd'), 1, 99, 30);
+  const tabsB = () => prefs.tabLayout === 'list'; // pestañas Home, Feed, Lista, Buscar, Chat
+  const skipBack = () => clampInt(prefs.skipBack, 1, 99, 15);
+  const skipFwd = () => clampInt(prefs.skipFwd, 1, 99, 30);
   // 2.1: combinaciones de filtros guardadas (máximo 5). Cada una lleva solo lo que es «filtro» (géneros, BPM, fecha,
   // tono y tipo de track): ni la sección ni la búsqueda por título.
   const MAX_SAVED = 5;
@@ -178,7 +190,7 @@
   // 2.1: cómo se enseña el tono (ajuste «keyFmt»): los dos («8A Amin», lo de siempre), solo Camelot o solo musical.
   function keyText(k) {
     const c = camelot(k);
-    const kf = pref2('keyFmt');
+    const kf = prefs.keyFmt;
     if (kf === 'cam') return c || k;
     if (kf === 'mus') return k;
     return (c ? c + ' ' : '') + k;
@@ -303,7 +315,7 @@
     if (f.bpmMin != null || f.bpmMax != null) parts.push((f.bpmMin != null ? f.bpmMin : 0) + '–' + (f.bpmMax != null ? f.bpmMax : 260) + ' BPM');
     const t = TIME_OPTS.find((x) => x[0] === String(f.time));
     if (t && t[0] !== '0') parts.push(t[1]);
-    const nk = f.keys && f.keys.length ? (ui3() ? keyCams(f.keys).length : f.keys.length) : 0;
+    const nk = f.keys && f.keys.length ? keyCams(f.keys).length : 0;
     if (nk) parts.push(nk + (nk === 1 ? ' tono' : ' tonos'));
     if (f.trackType && String(f.trackType) !== '0') parts.push(typeName(f.trackType));
     if (f.search) parts.push('“' + f.search + '”');
@@ -554,7 +566,7 @@
   function markHeard(id) {
     if (!id || heard.has(id)) return;
     heard.add(id);
-    if (ui3()) countHeardToday();
+    countHeardToday();
     clearTimeout(heardSaveT);
     heardSaveT = setTimeout(() => LS.set('heard', Array.from(heard).slice(-8000)), 800);
     const row = listRowById(id);
@@ -612,8 +624,8 @@
   function keepReset(s) {
     const k = keepKey(s);
     if (!k || !keepMap[k]) return;
-    // 2.2 · Diseño 2: la visita anterior se aparta (no se tira): «Sigue escuchando» la recupera con lo escuchado detrás
-    if (prefs.ui3 && prefs.ui2) {
+    // 2.2: la visita anterior se aparta (no se tira): «Sigue escuchando» la recupera con lo escuchado detrás
+    {
       const p = LS.get('keepPrev', {}) || {};
       p[k] = keepMap[k];
       const ks = Object.keys(p).filter((x) => p[x] && p[x].t > Date.now() - 7 * 864e5).sort((a, b) => p[b].t - p[a].t).slice(0, 6);
@@ -1604,6 +1616,7 @@
   .root.ui3 .cht p{margin:0 0 10px;max-width:310px;font-size:15px;line-height:1.45;color:var(--mut);}
   .root.ui3 .cht .btn{max-width:340px;}
   .root.ui3 .cht .chline{background:transparent;box-shadow:inset 0 0 0 1px var(--line);}
+  .root.ui3 .cht .chsm{min-height:44px;padding:0 14px;font-size:14px;font-weight:600;color:var(--mut);text-decoration:underline;text-underline-offset:3px;}
   /* buscador: recientes y explorar géneros */
   .root.ui3 .srch{background:var(--bg);}
   .root.ui3 .sq{height:50px;border-radius:16px;padding:0 14px;}
@@ -1824,11 +1837,12 @@
   const paintOver = () => {
     if (!app) return;
     app.classList.toggle('over', overOn());
-    // 2.2 · Diseño 2: en Home no va el mini (ya está «Sigue escuchando»)
-    app.classList.toggle('hm', ui3() && pgOn() && pgStack[pgStack.length - 1].id === 'home');
+    // 2.2: en Home no va el mini (ya está «Sigue escuchando»)
+    app.classList.toggle('hm', pgOn() && pgStack[pgStack.length - 1].id === 'home');
     // 2.3.2: tampoco en la pantalla del buscador ni en la pestaña Chat (sí en los resultados de una búsqueda)
-    app.classList.toggle('nomini', ui3() && (app.classList.contains('hm') || (pgOn() && pgStack[0].id.indexOf('chat') === 0) || !!(srchEl && srchEl.classList.contains('on'))));
-    if (ui3()) setTimeout(folCommit, 0); // Seguidos que estaba debajo de una pantalla ya se ve (si no se ha ido a otra lista)
+    app.classList.toggle('nomini', app.classList.contains('hm') || (pgOn() && pgStack[0].id.indexOf('chat') === 0) || !!(srchEl && srchEl.classList.contains('on')));
+    setTimeout(folCommit, 0); // Seguidos que estaba debajo de una pantalla ya se ve (si no se ha ido a otra lista)
+    if (!overOn() && !immHintDone && imm.on) immHintSoon();
   };
 
   const vpMeta = (() => {
@@ -1873,7 +1887,7 @@
     host.addEventListener('touchstart', kbSync, { capture: true, passive: true });
 
     sr.innerHTML = `<style>${APP_CSS}${APP_CSS3}${APP_CSS3_LAND}</style>
-      <div class="root">
+      <div class="root ui2 ui3">
         <div class="app" data-view="feed">
           <div class="feed"></div>
           <div class="list"></div>
@@ -1909,13 +1923,7 @@
             <button class="mb mnext" aria-label="Siguiente">${i('next')}</button>
             <button class="mb mexp" aria-label="Abrir en feed">${i('up')}</button>
           </div>
-          <div class="tabs">
-            <button data-t="feed">${i('feed')}<span>Feed</span></button>
-            <button data-t="list">${i('rows')}<span>Lista</span></button>
-            <button data-t="search">${i('search')}<span>Buscar</span></button>
-            <button data-t="chat">${i('chat')}<span>Chat</span></button>
-            <button data-t="settings">${i('sliders')}<span>Ajustes</span></button>
-          </div>
+          <div class="tabs"></div>
           <div class="srch">
             <h2 class="srt">Buscar</h2>
             <form class="srow" action="#">
@@ -1934,7 +1942,6 @@
           <div class="sap"></div>
           <div class="psv"></div><div class="plv"></div>
           <div class="shade"></div>
-          <div class="sheet s-settings"><div class="sh"><h2>Ajustes</h2><button class="ibtn sclose">${i('close')}</button></div><div class="sb"></div><div class="sf"></div></div>
           <div class="sheet s-action"><div class="sh"><h2></h2><button class="ibtn sclose">${i('close')}</button></div><div class="sb"></div></div>
         </div>
         <button class="fab">${i('feed')}<span>Abrir Feed</span></button>
@@ -1956,7 +1963,7 @@
     $('.bnav', sr).addEventListener('click', () => {
       // 2.1.3 (diseño nuevo): desde el feed de una lista a la que se ha entrado (artista, sello, búsqueda…), ‹ vuelve
       // primero a esa lista, sin cambiar de canción. Antes volvía a la lista anterior y abría su feed: cambiaba la canción.
-      if (stack.length > 1 && prefs.ui2 && view === 'feed' && !(cur && cur.kind === 'chat')) { setView('list'); return; }
+      if (stack.length > 1 && view === 'feed' && !(cur && cur.kind === 'chat')) { setView('list'); return; }
       if (stack.length > 1) goBack();
       else openMenu();
     });
@@ -1974,13 +1981,12 @@
     $('.sq', sr).addEventListener('input', sqwPaint);
     $('.pgback', sr).addEventListener('click', pgBack);
     $('.pgx', sr).addEventListener('click', pgClose);
-    root.classList.toggle('dense', !!pref2('dense'));
-    root.classList.toggle('bigtx', !!pref2('bigText'));
+    root.classList.toggle('dense', !!prefs.dense);
+    root.classList.toggle('bigtx', !!prefs.bigText);
     // (2.2: un solo oyente para toda la barra, porque el Diseño 2 cambia sus botones)
     $('.tabs', sr).addEventListener('click', (e) => { const b = e.target.closest('button[data-t]'); if (b) tabGo(b.dataset.t); });
     $$('.vseg button', sr).forEach((b) => b.addEventListener('click', () => { if (view !== b.dataset.v) setView(b.dataset.v); }));
-    root.classList.toggle('ui2', !!prefs.ui2);
-    applyUi3();
+    applyTabs();
     $('.dlleft', sr).addEventListener('click', () => toast(dlLeftText()));
     ctxEl.addEventListener('click', () => setView('list'));
     $('.bplay', sr).addEventListener('click', togglePlay);
@@ -2027,9 +2033,9 @@
     // al volver a Safari (o desbloquear), el feed se recoloca en la que está sonando
     const resync = () => { if (!document.hidden && isOpen && view === 'feed') holdFeed(350); };
     document.addEventListener('visibilitychange', resync);
-    // 2.2 · Diseño 2: la hora sin usarla se cuenta desde que se va; al volver tras más de una hora, Home
-    document.addEventListener('visibilitychange', () => { if (!ui3()) return; if (document.hidden) { if (isOpen) noteActive(true); } else { homeIfIdle(); folCommit(); } });
-    window.addEventListener('pagehide', () => { if (ui3() && isOpen) noteActive(true); });
+    // 2.2: la hora sin usarla se cuenta desde que se va; al volver tras más de una hora, Home
+    document.addEventListener('visibilitychange', () => { if (document.hidden) { if (isOpen) noteActive(true); } else { homeIfIdle(); folCommit(); } });
+    window.addEventListener('pagehide', () => { if (isOpen) noteActive(true); });
     window.addEventListener('pageshow', resync);
     setupImmersive();
     let retryAt = 0;
@@ -2048,7 +2054,7 @@
       retryStale();
     });
     document.addEventListener('visibilitychange', retryStale);
-    document.addEventListener('visibilitychange', () => { if (!document.hidden && ui3() && chatConvs().length) chatNow(); }); // 2.3
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && chatConvs().length) chatNow(); }); // 2.3
     window.addEventListener('popstate', (e) => {
       if (!isOpen) return;
       try { history.scrollRestoration = 'manual'; } catch (err) {}
@@ -2068,7 +2074,7 @@
       if (want != null) d = Math.min(d, want);
       // 2.1.3 (diseño nuevo): el gesto atrás de Safari hace lo mismo que ‹ en el feed de una lista a la que se ha
       // entrado: va a su lista. El paso del historial se repone, para que el siguiente gesto vuelva a la lista anterior.
-      if (d < stack.length - 1 && prefs.ui2 && view === 'feed' && want == null && !jump && !overOn() && !(cur && cur.kind === 'chat')) {
+      if (d < stack.length - 1 && view === 'feed' && want == null && !jump && !overOn() && !(cur && cur.kind === 'chat')) {
         setView('list');
         try { history.pushState({ sx: stack.length - 1 }, '', location.href); } catch (err) {}
         return;
@@ -2131,7 +2137,7 @@
   // barra está escondida y no hay dedo en la pantalla, un window.scrollTo (WebKit para cualquier desplazamiento en curso
   // antes de moverse) un poco más abajo, que como mucho encoge más la barra. Si la página sigue moviéndose, se repite.
   function immBrake(why) {
-    if (!imm.on || imm.armed || imm.paused || !immNew() || imm.touch) return false;
+    if (!imm.on || imm.armed || imm.paused || imm.touch) return false;
     // solo si la página se está moviendo (si no, no hay inercia que parar)
     if (!immCoast()) return false;
     const r = immRec();
@@ -2222,7 +2228,6 @@
   //     ni de sitio cuando la barra se mueve (ver layoutCards).
   // Mientras no se haya visto crecer el alto en ese teléfono (`hi` = 0) se sigue a ciegas, como antes. Lo apuntado
   // se borra al apagar y encender el ajuste.
-  const immNew = () => !!prefs.ui2;
   function immRec() {
     const w = window.innerWidth;
     if (!imm.rec || imm.rec.w !== w) {
@@ -2250,7 +2255,7 @@
   // pantalla o no (en la 2.1.2 se esperaba a levantarlo, y si Safari no avisaba no se bloqueaba hasta el siguiente toque).
   // Lo demás (primera vez, barra a medias, gesto corto) se sigue decidiendo con el dedo levantado.
   function immSettle() {
-    if (!imm.on || imm.paused || !imm.armed || !immNew()) return;
+    if (!imm.on || imm.paused || !imm.armed) return;
     const r = immRec();
     const ih = window.innerHeight;
     if (r.hi && ih >= r.hi - 8) {
@@ -2291,7 +2296,7 @@
     imm.h = 0;
     imm.moved = false;
     imm.ih0 = window.innerHeight;
-    if (immNew()) immSettleSoon(); // por si la barra ya está escondida
+    immSettleSoon(); // por si la barra ya está escondida
     if (imm.armed) return;
     imm.armed = true;
     root.classList.add('imm-armed');
@@ -2302,45 +2307,38 @@
     const was = imm.qLog || imm.lockY ? { dy: Math.round(window.scrollY - imm.lockY), g: imm.guard, b: imm.brN, ms: Math.round(performance.now() - imm.lockAt) } : null;
     imm.qLog = false;
     clearTimeout(imm.qT);
-    immLog('armar:' + why, immNew() ? was : null);
-    if (immNew()) {
-      // 2.1.6: la portada vuelve a su tamaño con la barra (si la barra vuelve, cuando haya vuelto de verdad)
-      imm.holdBig = why === 'barra' && !!was;
-      imm.holdT = performance.now();
-      clearTimeout(imm.holdTm);
-      immPaint();
-      if (imm.holdBig) imm.holdTm = setTimeout(immPaint, 230);
-    }
+    immLog('armar:' + why, was);
+    // 2.1.6: la portada vuelve a su tamaño con la barra (si la barra vuelve, cuando haya vuelto de verdad)
+    imm.holdBig = why === 'barra' && !!was;
+    imm.holdT = performance.now();
+    clearTimeout(imm.holdTm);
+    immPaint();
+    if (imm.holdBig) imm.holdTm = setTimeout(immPaint, 230);
   }
   function immLock() {
     imm.h = 0; // la medida anterior ya no vale hasta volver a medir
     imm.armed = false;
     imm.moved = false;
     root.classList.remove('imm-armed');
-    immLog('bloquear', immNew() ? { mv: immCoast(), f: imm.touch } : null);
+    immLog('bloquear', { mv: immCoast(), f: imm.touch });
     clearTimeout(imm.lockT);
     clearTimeout(imm.setT);
-    // diseño nuevo: se bloquea con el alto ya quieto, así que la medida es la de ahora
-    if (immNew()) {
-      imm.h = window.innerHeight; imm.w = window.innerWidth; imm.sab = immSab();
-      // 2.1.5: para el diagnóstico, hasta dónde sigue la página por su cuenta («quieta»)
-      imm.lockY = window.scrollY; imm.lockAt = performance.now(); imm.guard = 0; imm.qLog = true; imm.brN = 0; imm.tlog = 0;
-      imm.holdBig = false;
-      clearTimeout(imm.holdTm);
-      // 2.1.6: la portada crece sin re-maquetar (si ya se conocía el alto con la barra escondida al medirla)
-      if (imm.geoHi !== immRec().hi) immGeoRefresh();
-      else immPaint();
-      // 2.1.6: parar la inercia ya; con el dedo aún en la pantalla, al levantarlo (immEnd)
-      immBrake('bloqueo');
-      return;
-    }
-    // cuando la barra termina de encogerse, apuntar cómo queda la pantalla para notar si vuelve a crecer
-    imm.lockT = setTimeout(() => { imm.h = window.innerHeight; imm.w = window.innerWidth; imm.sab = immSab(); immLog('medido'); }, 700);
+    // se bloquea con el alto ya quieto, así que la medida es la de ahora
+    imm.h = window.innerHeight; imm.w = window.innerWidth; imm.sab = immSab();
+    // 2.1.5: para el diagnóstico, hasta dónde sigue la página por su cuenta («quieta»)
+    imm.lockY = window.scrollY; imm.lockAt = performance.now(); imm.guard = 0; imm.qLog = true; imm.brN = 0; imm.tlog = 0;
+    imm.holdBig = false;
+    clearTimeout(imm.holdTm);
+    // 2.1.6: la portada crece sin re-maquetar (si ya se conocía el alto con la barra escondida al medirla)
+    if (imm.geoHi !== immRec().hi) immGeoRefresh();
+    else immPaint();
+    // 2.1.6: parar la inercia ya; con el dedo aún en la pantalla, al levantarlo (immEnd)
+    immBrake('bloqueo');
   }
   // ¿Ha vuelto a salir la barra? (la pantalla útil se encoge o crece el margen inferior)
   function immCheck() {
     if (imm.pinH) immPinCheck();
-    if (imm.on && imm.armed && !imm.paused && immNew()) {
+    if (imm.on && imm.armed && !imm.paused) {
       // armado: apuntar el alto más pequeño desde que se armó y volver a mirar cuando deje de moverse
       if (window.innerHeight < imm.ih0) imm.ih0 = window.innerHeight;
       // 2.1.5 (A y B): con el alto de la barra escondida ya conocido, se bloquea en el mismo instante en que se llega
@@ -2353,10 +2351,10 @@
     if (!imm.on || imm.armed || !imm.h) return;
     if (window.innerWidth !== imm.w) { immArm('giro'); return; }
     // 2.1.6: bloqueado unos px antes de que la barra termine: la medida es la más alta que se vea; y al terminar, el freno
-    if (immNew() && window.innerHeight > imm.h) imm.h = window.innerHeight;
-    if (imm.brWait && immNew()) { const r = immRec(); if (!r.hi || window.innerHeight >= r.hi - 2) immBrake('barra fuera'); }
-    // (diseño nuevo: se nota antes, para que la portada grande no llegue a pisar los mandos mientras sube la barra)
-    if (window.innerHeight < imm.h - (immNew() ? 10 : 24) || immSab() > imm.sab + 8) immArm('barra');
+    if (window.innerHeight > imm.h) imm.h = window.innerHeight;
+    if (imm.brWait) { const r = immRec(); if (!r.hi || window.innerHeight >= r.hi - 2) immBrake('barra fuera'); }
+    // (10 px: se nota pronto, para que la portada grande no llegue a pisar los mandos mientras sube la barra)
+    if (window.innerHeight < imm.h - 10 || immSab() > imm.sab + 8) immArm('barra');
   }
   // Fuera del feed: si el gesto movería la página hacia abajo (dedo bajando) y no hay una lista que lo absorba, se impide.
   let immT = null;
@@ -2381,13 +2379,13 @@
     const own = !!(e.target.closest && (e.target.closest('.feed') || e.target.closest('.controls')));
     immT = { x: t.clientX, y: t.clientY, own, sc: own ? null : immScroller(e), block: false, dec: false };
     // 2.1.6 (diagnóstico): los dedos de justo después de bloquear: ¿con la página aún moviéndose?
-    if (immNew() && !imm.armed && imm.tlog < 3 && performance.now() - imm.lockAt < 3000) { imm.tlog++; immLog('dedo', { c: immCoast() ? 1 : 0, ms: Math.round(performance.now() - imm.lockAt) }); }
+    if (!imm.armed && imm.tlog < 3 && performance.now() - imm.lockAt < 3000) { imm.tlog++; immLog('dedo', { c: immCoast() ? 1 : 0, ms: Math.round(performance.now() - imm.lockAt) }); }
   };
   // 2.1.5 (A y B): recién bloqueado, la página todavía se desliza sola un instante. Un dedo que empieza en ese rato se
   // para ya al tocar (touchstart): después, Safari ya no deja cortar el gesto y lo que hace es arrastrar la página,
   // que es lo que devuelve la barra. Cuesta, como mucho, un toque perdido justo después de esconder la barra.
   const immGuard = (e) => {
-    if (!imm.on || imm.armed || imm.paused || !immNew() || e.touches.length !== 1 || !immCoast()) return;
+    if (!imm.on || imm.armed || imm.paused || e.touches.length !== 1 || !immCoast()) return;
     imm.guard++;
     if (e.cancelable) e.preventDefault();
     if (imm.guard <= 3) immLog('inercia', { n: imm.guard, c: e.cancelable });
@@ -2396,7 +2394,7 @@
     const q = immT;
     // 2.1.5: ¿llegan movimientos de dedo que ya no se pueden cortar con la barra escondida? (diagnóstico; 2.1.6: solo en el
     // feed y los mandos y en los 3 s de después de bloquear, que las listas y Ajustes se desplazan solos y ensuciaban la cuenta)
-    if (imm.on && !imm.armed && !e.cancelable && immNew() && q && q.own && performance.now() - imm.lockAt < 3000) imm.nc++;
+    if (imm.on && !imm.armed && !e.cancelable && q && q.own && performance.now() - imm.lockAt < 3000) imm.nc++;
     if (!q || q.own || !imm.on) return; // feed y controles: lo decide setupGestures
     if (q.block) { if (e.cancelable) e.preventDefault(); return; }
     if (q.dec) return;
@@ -2407,13 +2405,13 @@
     q.dec = true;
     const vert = Math.abs(dy) >= Math.abs(dx);
     // 2.1.3 (diseño nuevo): con la barra escondida del todo, nada vertical llega a la página, ni hacia arriba
-    if (!q.sc && vert && (dy > 0 || (immNew() && !imm.armed && immFull()))) { q.block = true; if (e.cancelable) e.preventDefault(); }
+    if (!q.sc && vert && (dy > 0 || (!imm.armed && immFull()))) { q.block = true; if (e.cancelable) e.preventDefault(); }
   };
   const immEnd = (e) => {
     imm.touch = e.touches.length;
-    if (!imm.touch && imm.on && imm.armed && immNew()) immSettleSoon();
+    if (!imm.touch && imm.on && imm.armed) immSettleSoon();
     // 2.1.6: bloqueado con el dedo puesto: al levantarlo empieza la inercia, y se para
-    if (!imm.touch && imm.on && !imm.armed && immNew() && performance.now() - imm.lockAt < 3000) {
+    if (!imm.touch && imm.on && !imm.armed && performance.now() - imm.lockAt < 3000) {
       if (imm.tlog < 4) { imm.tlog++; immLog('suelta', { c: immCoast() ? 1 : 0, ms: Math.round(performance.now() - imm.lockAt) }); }
       imm.brN = 0;
       immBrake('soltar');
@@ -2423,7 +2421,7 @@
   function immPause(p) {
     if (!imm.on || imm.paused === p) return;
     // 2.1.8: ¿se abre el teclado con la barra escondida? (se mira antes de cambiar nada)
-    if (p) imm.kbFull = immNew() && !imm.armed && immFull();
+    if (p) imm.kbFull = !imm.armed && immFull();
     imm.paused = p;
     document.documentElement.classList.toggle('sx-imm', !p);
     immLog(p ? 'teclado' : 'sin teclado', p && imm.kbFull ? { full: 1 } : null);
@@ -2446,6 +2444,23 @@
     if (!isOpen || typing()) return;
     if ((!imm.on || imm.paused) && (window.scrollY || window.scrollX)) window.scrollTo(0, 0);
     if (imm.paused) immPause(false);
+  }
+  // Aviso «Desliza hacia arriba…» (3 veces como mucho, una por visita): solo con el feed a la vista y sin nada encima,
+  // que es donde el gesto esconde la barra (2.4: con Home al abrir salía encima de Home y se gastaba). Si no toca ahora,
+  // se vuelve a mirar al cerrar lo que haya encima (paintOver) o al pasar al feed (switchView).
+  let immHintT = 0;
+  let immHintDone = false;
+  function immHintSoon(ms) {
+    if (immHintDone || !imm.on) return;
+    clearTimeout(immHintT);
+    immHintT = setTimeout(() => {
+      if (immHintDone || !imm.on || !imm.armed || overOn() || view !== 'feed' || !isOpen || document.hidden) return;
+      const k = LS.get('immHint', 0);
+      immHintDone = true;
+      if (k >= 3) return;
+      LS.set('immHint', k + 1);
+      toast('Desliza hacia arriba para esconder la barra de Safari');
+    }, ms || 900);
   }
   function immApply() {
     if (!root) return;
@@ -2475,8 +2490,7 @@
       app.addEventListener('touchend', immEnd, { capture: true, passive: true });
       app.addEventListener('touchcancel', immEnd, { capture: true, passive: true });
       immArm('abrir');
-      const k = LS.get('immHint', 0);
-      if (k < 3) { LS.set('immHint', k + 1); setTimeout(() => { if (imm.on && imm.armed) toast('Desliza hacia arriba para esconder la barra de Safari'); }, 1500); }
+      immHintSoon(1500);
     } else {
       clearTimeout(imm.lockT);
       clearTimeout(imm.setT);
@@ -2502,14 +2516,13 @@
       imm.scT = performance.now();
       const y = window.scrollY;
       // 2.1.6: bloqueado, sin dedo en la pantalla y la página moviéndose sola = inercia: se para (ver immBrake)
-      if (!imm.armed && !imm.touch && immNew() && imm.brN < 3 && imm.scT - imm.lockAt < 4000 && imm.scT - imm.brT > 200) immBrake('inercia');
+      if (!imm.armed && !imm.touch && imm.brN < 3 && imm.scT - imm.lockAt < 4000 && imm.scT - imm.brT > 200) immBrake('inercia');
       // 2.1.5 (diagnóstico): tras bloquear, cuándo y dónde deja de moverse la página por su cuenta
       if (!imm.armed && imm.qLog) { clearTimeout(imm.qT); imm.qT = setTimeout(() => { if (imm.qLog && !imm.armed) { imm.qLog = false; immLog('quieta', { ms: Math.round(imm.scT - imm.lockAt), b: imm.brN }); } }, 160); }
       if (y < imm.y0) imm.y0 = y;
       else if (imm.armed && y - imm.y0 >= 24) {
-        if (!immNew()) immLock();
-        // diseño nuevo: aquí solo se apunta que la página ha subido; se decide con el dedo levantado (immSettle)
-        else if (!imm.moved) { imm.moved = true; imm.mvT = performance.now(); immSettleSoon(); }
+        // aquí solo se apunta que la página ha subido; se decide con el dedo levantado (immSettle)
+        if (!imm.moved) { imm.moved = true; imm.mvT = performance.now(); immSettleSoon(); }
       }
     }, { passive: true });
     window.addEventListener('resize', immCheck);
@@ -2518,7 +2531,7 @@
     // portada encogía y crecía cada vez que se volvía a Safari, p. ej. al hacer una captura)
     const back = () => {
       if (document.hidden) return;
-      if (imm.on && immNew() && !imm.armed && !imm.paused && immFull() && window.innerWidth === imm.w) { imm.h = Math.max(imm.h, window.innerHeight); immLog('volver', { sigue: 1 }); return; }
+      if (imm.on && !imm.armed && !imm.paused && immFull() && window.innerWidth === imm.w) { imm.h = Math.max(imm.h, window.innerHeight); immLog('volver', { sigue: 1 }); return; }
       immArm('volver');
     };
     document.addEventListener('visibilitychange', back);
@@ -2537,12 +2550,13 @@
     $$('.seg button', root).forEach((b) => b.classList.toggle('on', b.dataset.v === view));
     SS.set('view', view);
     paintTabs();
+    if (view === 'feed' && !immHintDone && imm.on) immHintSoon();
   }
-  // Diseño nuevo: la barra de pestañas. Desde la 2.1, Buscar y Ajustes son pantallas propias.
+  // La barra de pestañas. Buscar, Ajustes, Home y Chat son pantallas propias.
   function tabGo(t) {
-    // 2.3.2 (Diseño 2): si suena algo de otra lista que se dejó (la cola), Feed lleva a esa canción en su lista, como ^ del
+    // 2.3.2: si suena algo de otra lista que se dejó (la cola), Feed lleva a esa canción en su lista, como ^ del
     // mini; antes enseñaba el feed de la lista que se mira y, como en el feed suena lo que se ve, cambiaba de canción.
-    if (t === 'feed' && ui3() && queueOn()) { closeSheets(); showCurrentInFeed(); paintTabs(); return; }
+    if (t === 'feed' && queueOn()) { closeSheets(); showCurrentInFeed(); paintTabs(); return; }
     if (t === 'feed' || t === 'list') {
       const was = overOn() || !!$('.sheet.on', root);
       closeSheets();
@@ -2550,9 +2564,9 @@
       pgClose();
       // «Lista» nunca enseña una búsqueda (eso es la pestaña Buscar): se vuelve a la lista de debajo
       if (t === 'list' && cur && (cur.kind === 'search' || inSearch3())) leaveSearch();
-      // Diseño 2 con la barra «Ajustes»: Feed es la pestaña de la música (feed o lista). Si venías de otra pantalla,
+      // Con la barra «Ajustes»: Feed es la pestaña de la música (feed o lista). Si venías de otra pantalla,
       // vuelves a la vista en la que estabas; si ya estabas en ella, te lleva al feed.
-      else if (ui3() && !tabsB() && t === 'feed') { if ((!was || (cur && cur.kind === 'search')) && view !== 'feed') setView('feed'); }
+      else if (!tabsB() && t === 'feed') { if ((!was || (cur && cur.kind === 'search')) && view !== 'feed') setView('feed'); }
       else if (view !== t) setView(t);
     } else if (t === 'search') {
       closeSheets();
@@ -2569,91 +2583,54 @@
   }
   function paintTabs() {
     if (!root) return;
-    const st = $('.s-settings', root);
-    let on;
-    if (ui3()) {
-      // Diseño 2: Home y Chat son pantallas propias; Ajustes es su pestaña (o una capa de Home, con la barra «Lista»).
-      // Con la barra «Ajustes», Feed y Lista son la misma pestaña (Feed) y se cambia de vista arriba a la derecha.
-      const p0 = pgStack[0] && pgStack[0].id;
-      on = p0 === 'home' ? p0 : p0 && p0.indexOf('chat') === 0 ? 'chat' : p0 ? (tabsB() ? 'home' : 'settings')
-        : srchEl && srchEl.classList.contains('on') ? 'search'
-          : (cur && cur.kind === 'search' && view === 'list') || inSearch3() ? 'search' : tabsB() ? view : 'feed';
-      $$('.vseg button', root).forEach((b) => b.classList.toggle('on', b.dataset.v === view));
-    } else {
-      on = pgOn() || (st && st.classList.contains('on')) ? 'settings'
-        : srchEl && srchEl.classList.contains('on') ? 'search'
-          : cur && cur.kind === 'search' && view === 'list' ? 'search' : view;
-    }
+    // Home y Chat son pantallas propias; Ajustes es su pestaña (o una capa de Home, con la barra «Lista»).
+    // Con la barra «Ajustes», Feed y Lista son la misma pestaña (Feed) y se cambia de vista arriba a la derecha.
+    const p0 = pgStack[0] && pgStack[0].id;
+    const on = p0 === 'home' ? p0 : p0 && p0.indexOf('chat') === 0 ? 'chat' : p0 ? (tabsB() ? 'home' : 'settings')
+      : srchEl && srchEl.classList.contains('on') ? 'search'
+        : (cur && cur.kind === 'search' && view === 'list') || inSearch3() ? 'search' : tabsB() ? view : 'feed';
+    $$('.vseg button', root).forEach((b) => b.classList.toggle('on', b.dataset.v === view));
     $$('.tabs button', root).forEach((b) => b.classList.toggle('on', b.dataset.t === on));
     saveLastNav();
   }
-  // 2.2 · Diseño 2: botones de la barra de pestañas según el ajuste «Barra de pestañas»
-  const TABS_UI2 = [['feed', 'feed', 'Feed'], ['list', 'rows', 'Lista'], ['search', 'search', 'Buscar'], ['chat', 'chat', 'Chat'], ['settings', 'sliders', 'Ajustes']];
-  const tabSet = () => (!ui3() ? TABS_UI2
-    : tabsB() ? [['home', 'home', 'Home'], ['feed', 'feed2', 'Feed'], ['list', 'list2', 'Lista'], ['search', 'search2', 'Buscar'], ['chat', 'chat2', 'Chat']]
-      : [['home', 'home', 'Home'], ['feed', 'feed2', 'Feed'], ['search', 'search2', 'Buscar'], ['chat', 'chat2', 'Chat'], ['settings', 'set2', 'Ajustes']]);
-  let tabsKey = 'feed,list,search,chat,settings'; // la barra que pinta buildShell (la del diseño nuevo)
+  // 2.2: botones de la barra de pestañas según el ajuste «Barra de pestañas»
+  const tabSet = () => (tabsB() ? [['home', 'home', 'Home'], ['feed', 'feed2', 'Feed'], ['list', 'list2', 'Lista'], ['search', 'search2', 'Buscar'], ['chat', 'chat2', 'Chat']]
+    : [['home', 'home', 'Home'], ['feed', 'feed2', 'Feed'], ['search', 'search2', 'Buscar'], ['chat', 'chat2', 'Chat'], ['settings', 'set2', 'Ajustes']]);
+  let tabsKey = '';
   function renderTabs() {
     const box = root && $('.tabs', root);
     if (!box) return;
     const set = tabSet();
-    const k = set.map((x) => x[0]).join() + (ui3() ? '·3' : '');
+    const k = set.map((x) => x[0]).join();
     if (k === tabsKey) return;
     tabsKey = k;
-    box.innerHTML = set.map(([t, ic, n]) => `<button data-t="${t}">${ui3() ? '<span class="tpi">' + i(ic) + '</span>' : i(ic)}<span>${n}</span>${ui3() && t === 'chat' ? '<b class="tbdg"></b>' : ''}</button>`).join('');
+    box.innerHTML = set.map(([t, ic, n]) => `<button data-t="${t}"><span class="tpi">${i(ic)}</span><span>${n}</span>${t === 'chat' ? '<b class="tbdg"></b>' : ''}</button>`).join('');
     paintChatBadge();
   }
-  let ui3Was = false;
-  function applyUi3(full) {
+  // la barra de pestañas (al arrancar y al cambiar el ajuste «Barra de pestañas»)
+  function applyTabs(full) {
     if (!root) return;
-    const on = ui3();
-    const changed = on !== ui3Was;
-    ui3Was = on;
-    root.classList.toggle('ui3', on);
     root.classList.toggle('tabsb', tabsB());
     renderTabs();
     paintOver();
     if (!full) return;
-    // sin Diseño 2 no hay Home ni Chat: lo que hubiera encima (Ajustes…) se queda; si no, se cierra
-    if (!on && pgStack.length && /^(home|chat)/.test(pgStack[0].id)) { if (pgStack.length > 1) pgStack.shift(); else pgClose(); }
     paintChrome();
     paintTabs();
-    // filas y tarjetas llevan piezas propias del Diseño 2 (tono de color, NUEVA…): repintarlas al ponerlo o quitarlo
-    if (cur && changed) {
-      listDirty = true;
-      if (view === 'list' && isOpen) renderList(true);
-      filled.forEach((c) => { const t = byId.get(c.dataset.id); if (t) fillCard(c, t); });
-      requestAnimationFrame(() => { layoutCards(); if (view === 'feed') feedJump(activeIdx); });
-    }
   }
   function homeGo() {
     closeSheets();
     closeSearch();
     pgOpen('home', null, { root: true });
   }
-  function applyUi() {
-    if (!root) return;
-    root.classList.toggle('ui2', !!prefs.ui2);
-    if (!prefs.ui2 && prefs.ui3) { prefs.ui3 = false; savePrefs(); }
-    applyUi3(true);
-    if (!prefs.ui2) pgClose();
-    paintChrome();
-    paintTabs();
-    // saltos, tono, lista compacta y letra grande van con el diseño nuevo: se ponen o se quitan con él
-    paintSkips();
-    applyLook();
-  }
-  // Ajustes: con el diseño nuevo, la pantalla por capas; con el de siempre, la hoja de siempre.
+  // Ajustes: la pantalla por capas (con la barra «Lista», encima de Home).
   function settingsGo() {
     closeSearch();
     closeSheets();
     if (tabsB()) { pgStack = [{ id: 'home', arg: null, scroll: 0 }]; pgOpen('settings'); pgStack[0].scroll = 0; } // 2.2: con la barra «Lista», Ajustes está dentro de Home (Home se pinta al volver)
-    else if (prefs.ui2) pgOpen('settings', null, { root: true });
-    else openSettings();
+    else pgOpen('settings', null, { root: true });
   }
   // Filtros de la lista que se ve (el resumen de arriba de la lista): segunda capa de Ajustes, para que ‹ vuelva a Ajustes.
   function filtersGo() {
-    if (!prefs.ui2) { openSettings(); return; }
     settingsGo();
     pgOpen('filters', 'cur');
   }
@@ -2675,7 +2652,7 @@
   // 2.2.1 (Diseño 2): un artista, disco o sello abierto desde unos resultados (en vista lista) sigue en la pestaña Buscar,
   // como en Spotify; ‹ vuelve a los resultados y Lista, a la lista de debajo de la búsqueda.
   function inSearch3() {
-    if (!ui3() || !cur || cur.kind === 'search' || view !== 'list') return false;
+    if (!cur || cur.kind === 'search' || view !== 'list') return false;
     const k = stack.indexOf(cur);
     return k > 0 && stack.slice(0, k).some((s) => s.kind === 'search');
   }
@@ -2683,8 +2660,8 @@
   function leaveSearch() {
     let d = stack.length - 1;
     while (d >= 0 && stack[d].kind === 'search') d--;
-    // 2.2.1 (Diseño 2): también desde un artista, disco o sello abierto desde los resultados: a la lista de debajo de todo
-    if (ui3() && stack.some((s) => s.kind === 'search')) d = stack.findIndex((s) => s.kind === 'search') - 1;
+    // 2.2.1: también desde un artista, disco o sello abierto desde los resultados: a la lista de debajo de todo
+    if (stack.some((s) => s.kind === 'search')) d = stack.findIndex((s) => s.kind === 'search') - 1;
     if (d < 0) { openSource(sectionDesc(prefs.startSection || 'avail'), { root: true, view: 'list' }); return; }
     stack[d].view = 'list';
     popTo(d);
@@ -2784,9 +2761,8 @@
   function setupGestures() {
     const EDGE = 20;
     let g = null;
-    // 2.1.1: con el diseño nuevo, deslizar hacia abajo en el feed ya no lleva a la lista (para eso está su pestaña):
-    // se confundía con el gesto de la barra de Safari. Con el diseño de siempre sigue como estaba.
-    const downToList = () => !prefs.ui2;
+    // 2.1.1: deslizar hacia abajo en el feed no lleva a la lista (para eso está su pestaña): se confundía con el gesto
+    // de la barra de Safari. El gesto se sigue reconociendo, para que no cuente como toque ni baje la página.
     const start = (e) => {
       g = null;
       scrollLock = null; // el dedo manda sobre cualquier desplazamiento en curso
@@ -2813,28 +2789,25 @@
         // 2.1.3 (diseño nuevo): con el feed bloqueado, un deslizamiento vertical no llega a la página desde los primeros
         // píxeles (antes se cortaba a los 10 y solo hacia abajo; con la barra escondida del todo, también hacia arriba).
         // A los lados sigue siendo el scroll del feed.
-        if (immNew() && imm.on && !imm.armed && ay >= 3 && ay > ax && (g.dy > 0 || immFull())) { g.stopY = true; if (e.cancelable) e.preventDefault(); }
+        if (imm.on && !imm.armed && ay >= 3 && ay > ax && (g.dy > 0 || immFull())) { g.stopY = true; if (e.cancelable) e.preventDefault(); }
         if (ax < 10 && ay < 10) return;
         if (ay > ax * 1.3) g.mode = g.dy > 0 ? 'y' : 'n';
         else g.mode = g.manual ? 'x' : 'n'; // horizontal dentro del feed: lo hace el scroll nativo
         // hacia arriba con el feed bloqueado: por si la barra ha vuelto sin que se note, el siguiente gesto ya la esconde
         // (2.1.2, diseño nuevo: si se sabe que la barra está escondida del todo, no: ese era el fallo del bloqueo)
-        if (g.mode === 'n' && ay > ax * 1.3 && imm.on && !imm.armed && g.inFeed && !(immNew() && immFull())) immArm('gesto');
+        if (g.mode === 'n' && ay > ax * 1.3 && imm.on && !imm.armed && g.inFeed && !(immFull())) immArm('gesto');
         if (g.mode === 'n') return;
       }
       if (e.cancelable) e.preventDefault();
-      // hacia abajo: en cuanto el dedo baja lo suficiente, a la lista (sin animaciones)
-      if (g.mode === 'y' && g.dy > 64 && downToList()) { g.mode = 'done'; setView('list'); }
     };
     const end = (e) => {
       const q = g;
       g = null;
       if (!q || !q.mode || q.mode === 'n') return;
       if (e.cancelable) e.preventDefault(); // que no cuente como toque en un botón
-      if (q.mode === 'y') { if (e.type === 'touchend' && q.dy > 36 && downToList()) setView('list'); }
-      // a los lados: en el borde del feed pasa de canción. En los mandos, con el diseño nuevo, ya no: quien intentaba
-      // mover la barra de avance y empezaba un poco fuera de ella cambiaba de canción sin querer (2.1.3)
-      else if (q.mode === 'x' && e.type === 'touchend' && Math.abs(q.dx) > 45 && (q.inFeed || !prefs.ui2)) step(q.dx < 0 ? 1 : -1, false);
+      // a los lados: en el borde del feed pasa de canción. En los mandos ya no: quien intentaba mover la barra de
+      // avance y empezaba un poco fuera de ella cambiaba de canción sin querer (2.1.3)
+      if (q.mode === 'x' && e.type === 'touchend' && Math.abs(q.dx) > 45 && q.inFeed) step(q.dx < 0 ? 1 : -1, false);
     };
     [feedEl, ctrlEl].forEach((n) => {
       n.addEventListener('touchstart', start, { passive: false });
@@ -2953,7 +2926,7 @@
       });
     }
     syncHash();
-    if (ui3()) folCommit();
+    folCommit();
   }
   function paintChrome() {
     if (!root) return;
@@ -2965,8 +2938,8 @@
     // diseño nuevo: en los resultados de una búsqueda, arriba va el campo con lo buscado (pestaña Buscar)
     app.classList.toggle('is-search', !!cur && cur.kind === 'search');
     $('.sqb span', root).textContent = cur && cur.kind === 'search' ? cur.query || cur.title : '';
-    $('.srcp span', root).textContent = cur ? (kindName(cur) && !ui3() ? kindName(cur) + ' · ' : '') + cur.title : 'Soundeo';
-    if (ui3()) {
+    $('.srcp span', root).textContent = cur ? cur.title : 'Soundeo';
+    {
       const SIC = { avail: 'dl', all: 'feed2', upcoming: 'calendar', top100: 'trophy', followed: 'users', favs: 'star', downloads: 'check', votes: 'heart' };
       const KIC = { artist: 'user', label: 'tag', release: 'disc', search: 'search2', genre: 'note', similar: 'spark', chat: 'chat2', max: 'crown' };
       const k = cur ? (cur.kind === 'section' || cur.key === 'votes' ? SIC[cur.key] : KIC[cur.kind]) : null;
@@ -3039,14 +3012,14 @@
     stack.length = depth + 1;
     const s = stack[depth];
     let v = s.view;
-    // 2.1.3 (diseño nuevo): volver a una lista no cambia lo que suena. Si en su feed se vería otra canción (en el feed
+    // 2.1.3: volver a una lista no cambia lo que suena. Si en su feed se vería otra canción (en el feed
     // suena lo que se ve), se abre en vista lista.
-    if (prefs.ui2 && v === 'feed' && current && s.at !== current.id) v = 'list';
+    if (v === 'feed' && current && s.at !== current.id) v = 'list';
     if (v) switchView(v);
     if (!s.loaded) ensureLoaded(s);
     adopt(s);
     // 2.3: del Feed de las canciones de un chat se vuelve a su conversación
-    if (leaving && leaving.kind === 'chat' && leaving.conv && !hadPg && ui3() && chatConv(leaving.conv)) chatOpenConv(leaving.conv, true);
+    if (leaving && leaving.kind === 'chat' && leaving.conv && !hadPg && chatConv(leaving.conv)) chatOpenConv(leaving.conv, true);
   }
   // Soundeo contesta con una página o, en sus bloques "perezosos", con JSON que lleva el HTML dentro.
   function docFromText(txt) {
@@ -3110,7 +3083,7 @@
   }
   function applyDoc(s, doc, finalUrl) {
     const info = readDoc(doc, s.url);
-    if (s.key === 'favs' && ui3() && !info.next && info.tracks.length) favListFrom(info.tracks, true); // 2.3.2: Mis favoritos entera
+    if (s.key === 'favs' && !info.next && info.tracks.length) favListFrom(info.tracks, true); // 2.3.2: Mis favoritos entera
     // ¿Soundeo ha contestado con otra página? En las de la cuenta (seguidos, favoritos, descargas) eso es que no hay sesión.
     let rp = '';
     let fp = '';
@@ -3133,12 +3106,12 @@
     s.filtersOn = info.filtersOn;
     if (info.title && s.key !== 'votes' && /^(artist|label|release|page)$/.test(s.kind)) s.title = info.title;
     // (2.2.1: con el Diseño 2 una búsqueda es siempre una lista seguida, con sus pestañas arriba)
-    s.mode = s.kind === 'search' && ui3() ? 'all' : listModeFor(s.tracks);
+    s.mode = s.kind === 'search' ? 'all' : listModeFor(s.tracks);
     if (s.kind === 'release' && /\/catalog\/searchRedirect\//.test(s.url) && finalUrl && !s.bounced) s.url = finalUrl; // disco abierto desde Buscar
     s.hidden = s.hide ? hiddenFor(s.tracks, s) : new Set();
     s.forced = new Set();
     if (s.at) s.forced.add(s.at);
-    if (ui3() && s.key === 'followed' && s.tracks.length) folOpened(s); // 2.2: lo nuevo desde la última vez
+    if (s.key === 'followed' && s.tracks.length) folOpened(s); // 2.2: lo nuevo desde la última vez
     s.probe = null;
     if (!info.tracks.length) {
       // sin tracks: guardar cómo es la página (para el diagnóstico) y avisar si Soundeo ha mandado a otro sitio
@@ -3210,16 +3183,8 @@
       })));
     } catch (e) {}
   }
+  // 2.2: «Listas», con su color cada una, la marca en la que estás, lo nuevo de Seguidos y los filtros arriba
   function openMenu() {
-    if (ui3()) { openMenu3(); return; }
-    const here = stack.length === 1 && cur && cur.kind === 'section' ? cur.key : '';
-    const opts = SECTIONS.map((sec) => ({ label: sec.name, hint: sec.hint, icon: sec.icon, small: here === sec.key ? '●' : '', fn: () => openSection(sec.key) }));
-    opts.push({ label: 'Buscar', hint: 'Como el buscador de la web', icon: 'search', fn: () => openSearch() });
-    actionSheet('Secciones', '', '', opts);
-  }
-
-  // 2.2 · Diseño 2: «Listas», con su color cada una, la marca en la que estás, lo nuevo de Seguidos y los filtros arriba
-  function openMenu3() {
     const here = stack.length === 1 && cur ? (cur.kind === 'section' || cur.key === 'votes' ? cur.key : '') : '';
     const IC = { avail: ['dl', 200], all: ['feed2', 230], upcoming: ['calendar', 160], top100: ['trophy', 45], followed: ['users', 280], favs: ['star', 30], downloads: ['check', 340] };
     const fc = folCache || LS.get('folCache', null);
@@ -3248,9 +3213,9 @@
     const inp = $('.sq', srchEl);
     inp.value = typeof prefill === 'string' ? prefill : cur && cur.kind === 'search' ? cur.query : '';
     paintRecent();
-    // 2.1.8 (diseño nuevo): el teclado sale al tocar el campo, no al entrar en el buscador desde la pestaña o un menú
+    // 2.1.8: el teclado sale al tocar el campo, no al entrar en el buscador desde la pestaña o un menú
     // (lo pidió Tiger). Al tocar la barra de búsqueda de unos resultados (.sqb), que es el propio campo, sí.
-    if (focus || !prefs.ui2) { try { inp.focus(); inp.select(); } catch (e) {} }
+    if (focus) { try { inp.focus(); inp.select(); } catch (e) {} }
     sqwPaint();
   }
   // 2.2.1 · Diseño 2: el ✕ del campo sale si hay algo escrito o una búsqueda hecha
@@ -3288,20 +3253,7 @@
     const body = $('.sbody', srchEl);
     const rec = LS.get('searches', []);
     body.textContent = '';
-    if (ui3()) { paintRecent3(body, rec); return; }
-    if (!rec.length) {
-      body.appendChild(el('<div class="note" style="padding:18px 4px">Busca por artista, título o sello. Los resultados salen como lista de tracks.</div>'));
-      return;
-    }
-    body.appendChild(el('<div class="sec">Recientes</div>'));
-    rec.forEach((q) => {
-      const b = el(`<button class="opt">${i('search')}<span>${esc(q)}</span></button>`);
-      b.addEventListener('click', () => doSearch(q));
-      body.appendChild(b);
-    });
-    const clr = el('<button class="opt" style="color:var(--mut)"><span>Borrar recientes</span></button>');
-    clr.addEventListener('click', () => { LS.set('searches', []); paintRecent(); });
-    body.appendChild(clr);
+    paintRecent3(body, rec);
   }
   // 2.2 · Diseño 2: recientes (cada una se puede quitar) y «Explorar géneros», con los tuyos primero
   function paintRecent3(body, rec) {
@@ -3338,7 +3290,7 @@
     LS.set('searches', rec.slice(0, 12));
     closeSearch();
     // 2.2.1 (Diseño 2): sin flecha en el buscador, volver a buscar lo mismo es volver a esos resultados, en su pestaña
-    if (ui3() && cur && cur.kind === 'search' && !cur.error && clean(cur.query).toLowerCase() === q.toLowerCase()) { if (view !== 'list') setView('list'); return; }
+    if (cur && cur.kind === 'search' && !cur.error && clean(cur.query).toLowerCase() === q.toLowerCase()) { if (view !== 'list') setView('list'); return; }
     openSource(searchDesc(q), { view: 'list', replace: !!(cur && cur.kind === 'search' && stack.length > 1) });
   }
 
@@ -3504,13 +3456,12 @@
     // 2.3: en el Feed de un chat, quién la mandó (y su nota encima del título); en Max, «Max»
     const who = t._from ? (t._from === 'Tú' ? 'Enviada por ti' : 'De ' + t._from) : t._maxAt ? 'Max' : '';
     const where = [who, parseDay(t.day) ? dayShort(t.day) : '', t.genre].filter(Boolean).map(esc).join(' · ');
-    const u3 = ui3();
     const small = t.cover ? ' style="background-image:url(&quot;' + esc(t.cover) + '&quot;)"' : '';
     c.className = 'card paused';
     c.innerHTML = `<canvas class="bg" width="32" height="56"></canvas>
       <div class="cin">
         <div class="mid">
-          <div class="top"><div class="cvw"${small}><img alt="" decoding="async"><div class="pind">${i('play')}</div><div class="eq"><span></span><span></span><span></span><span></span></div></div><div class="opens">${musicLinksHtml(t)}${u3 ? `<button class="mlink snd" aria-label="Enviar a un chat"><span class="mn">Enviar</span><i class="mgo">${ICON.send}</i></button>` : ''}</div></div>
+          <div class="top"><div class="cvw"${small}><img alt="" decoding="async"><div class="pind">${i('play')}</div><div class="eq"><span></span><span></span><span></span><span></span></div></div><div class="opens">${musicLinksHtml(t)}<button class="mlink snd" aria-label="Enviar a un chat"><span class="mn">Enviar</span><i class="mgo">${ICON.send}</i></button></div></div>
           <div class="info">
             <div class="itext">
               <div class="eyebrow"><span class="ix">${esc(counterText(t))}</span>${where ? ' · <b>' + where + '</b>' : ''}</div>
@@ -3518,10 +3469,10 @@
               <div class="mix">${esc(t.mix)}</div>
               <div class="art">${esc(t.artist)}</div>
               <div class="rel">${t.release ? '<span class="relb">' + esc(t.release) + '</span>' : ''}${t.release && t.label ? ' · ' : ''}${t.label ? '<span class="lbl">' + esc(t.label) + '</span>' : ''}</div>
-              <div class="chips"><span class="chip key"${ui3() && meta && meta.k && keyHue(meta.k) != null ? ` style="--kh:${keyHue(meta.k)}"` : ''}>${metaChipKey(meta)}</span><span class="chip bpmc">${metaChipBpm(meta)}</span>${t.duration ? `<span class="chip mut">${esc(t.duration)}</span>` : ''}${t.explicit ? '<span class="chip e">E</span>' : ''}${t.date ? `<span class="chip mut">${esc(t.date)}</span>` : ''}</div>
+              <div class="chips"><span class="chip key"${meta && meta.k && keyHue(meta.k) != null ? ` style="--kh:${keyHue(meta.k)}"` : ''}>${metaChipKey(meta)}</span><span class="chip bpmc">${metaChipBpm(meta)}</span>${t.duration ? `<span class="chip mut">${esc(t.duration)}</span>` : ''}${t.explicit ? '<span class="chip e">E</span>' : ''}${t.date ? `<span class="chip mut">${esc(t.date)}</span>` : ''}</div>
             </div>
             <div class="rail">
-              ${u3 ? `<button class="rbtn max" aria-label="Max">${i('crown')}</button>` : ''}<button class="rbtn fav" aria-label="Guardar">${i('star')}</button>
+              <button class="rbtn max" aria-label="Max">${i('crown')}</button><button class="rbtn fav" aria-label="Guardar">${i('star')}</button>
               ${dlButtonHtml(t)}
               <button class="rbtn more" aria-label="Más">${i('more')}</button>
             </div>
@@ -3592,7 +3543,7 @@
   function metaChipKey(m) {
     if (!m || !m.k) return '';
     const c = camelot(m.k);
-    const kf = pref2('keyFmt');
+    const kf = prefs.keyFmt;
     if (kf === 'cam' && c) return '<b>' + esc(c) + '</b>';
     if (kf === 'mus') return esc(m.k);
     return '<b>' + esc(c) + '</b>' + esc(m.k);
@@ -3615,7 +3566,7 @@
     // 2.1.6: la tarjeta se maqueta SIEMPRE con el tamaño grande (B) y el pequeño (S) es una transformación (.cvsm, ver CSS):
     // cambiar de uno a otro no re-maqueta nada. `upS` = lo que ha crecido ahora el alto útil respecto al más pequeño visto
     // (barra a la vista); `upB` = lo que le falta para el de la barra escondida (si ya se conoce en este teléfono).
-    const fix = immNew() && imm.on && !land;
+    const fix = imm.on && !land;
     if (root.classList.contains('cvfix') !== fix) noTr(() => { root.classList.toggle('cvfix', fix); immPaint(); });
     let upS = 0;
     let upB = 0;
@@ -3690,7 +3641,7 @@
     else if (more) { h = 'Cargando más…'; p = 'Trayendo más tracks de Soundeo.'; }
     else if (deck.length) { h = 'Has llegado al final'; p = 'No hay más tracks en esta lista.'; }
     else { h = 'Nada nuevo aquí'; p = 'Ya has escuchado todo lo de esta lista.'; }
-    if (ui3() && s.loading && !tracks.length) return el(skelCard());
+    if (s.loading && !tracks.length) return el(skelCard());
     const c = el(`<section class="card end"><div class="cin">
       <h3>${esc(h)}</h3>
       <p>${esc(p)}</p>
@@ -3954,7 +3905,7 @@
   // 2.3.2 (Diseño 2): ⏮ con más de 5 s de canción la vuelve a empezar; antes, va a la anterior (como Spotify).
   // Solo los botones (en la app y en la pantalla bloqueada); deslizar sigue yendo a la anterior.
   function prevTap(userGesture) {
-    if (ui3() && current && audio && audio.currentTime > 5) { seekTo(0); return; }
+    if (current && audio && audio.currentTime > 5) { seekTo(0); return; }
     step(-1, userGesture);
   }
   function step(d, userGesture) {
@@ -3987,16 +3938,13 @@
     if (c) {
       const k = $('.chip.key', c);
       const b = $('.chip.bpmc', c);
-      if (k) { k.innerHTML = metaChipKey(m); if (ui3() && m.k && keyHue(m.k) != null) k.style.setProperty('--kh', keyHue(m.k)); }
+      if (k) { k.innerHTML = metaChipKey(m); if (m.k && keyHue(m.k) != null) k.style.setProperty('--kh', keyHue(m.k)); }
       if (b) b.innerHTML = metaChipBpm(m);
     }
     const r = listRowById(t.id);
     if (r) {
       const x = $('.rx', r);
-      if (x && (m.b || m.k)) {
-        if (ui3()) { const hh = rowMeta3(t); if (x.innerHTML !== hh) x.innerHTML = hh; }
-        else { const tx = metaLine(t); if (x.textContent !== tx) x.textContent = tx; }
-      }
+      if (x && (m.b || m.k)) { const hh = rowMeta3(t); if (x.innerHTML !== hh) x.innerHTML = hh; }
     }
   }
   function refreshCovers() {
@@ -4009,15 +3957,6 @@
   }
 
   /* ───────────── lista ───────────── */
-  function metaLine(t) {
-    const m = metaCache[t.id];
-    const bits = [];
-    if (t.rank) bits.push('#' + t.rank);
-    if (m && m.b) bits.push(m.b + ' BPM');
-    if (m && m.k) bits.push(keyText(m.k));
-    bits.push(t.genre, t.label, t.duration);
-    return bits.filter(Boolean).join(' · ');
-  }
   // 2.2 · Diseño 2: el tono de cada fila va en una etiqueta con su color de la rueda Camelot (un color por número)
   // 2.2 · Diseño 2: cada género con su color (siempre el mismo)
   const genreHue = (name) => { let h = 7; String(name || '').split('').forEach((c) => { h = (h * 31 + c.charCodeAt(0)) >>> 0; }); return (h % 24) * 15; };
@@ -4065,8 +4004,8 @@
     const src = coverAt(t.cover, coverSize && +coverSize <= 150 ? coverSize : '110');
     return `<div class="row${isHeard(t) ? ' heard' : ''}${current && current.id === t.id ? ' cur' : ''}" data-id="${esc(t.id)}">` +
       `<img class="rc" alt="" loading="lazy" decoding="async" src="${esc(src)}" data-fb="${esc(t.cover)}">` +
-      `<div class="rm"><div class="rt">${isNewFol(t) ? '<em class="rnew">NUEVA</em>' : ''}${esc(t.name)}${t.mix ? ' <small>' + esc(t.mix) + '</small>' : ''}</div><div class="ra">${esc(t.artist)}</div><div class="rx">${ui3() ? rowMeta3(t) : esc(metaLine(t))}</div></div>` +
-      (ui3() && cur && cur.kind === 'max' ? `<button class="rb rmax${isMax(t) ? ' on' : ''}" aria-label="Max" aria-pressed="${isMax(t)}"><i>${isMax(t) ? ICON.crownOn : ICON.crown}</i></button>` : '') +
+      `<div class="rm"><div class="rt">${isNewFol(t) ? '<em class="rnew">NUEVA</em>' : ''}${esc(t.name)}${t.mix ? ' <small>' + esc(t.mix) + '</small>' : ''}</div><div class="ra">${esc(t.artist)}</div><div class="rx">${rowMeta3(t)}</div></div>` +
+      (cur && cur.kind === 'max' ? `<button class="rb rmax${isMax(t) ? ' on' : ''}" aria-label="Max" aria-pressed="${isMax(t)}"><i>${isMax(t) ? ICON.crownOn : ICON.crown}</i></button>` : '') +
       `<button class="rb rfav${fav ? ' on' : ''}" aria-label="Guardar"><i>${fav ? ICON.starOn : ICON.star}</i></button>` +
       (t.downloads.length ? `<button class="rb rdl${done ? ' done' : ''}" aria-label="Descargar">${i(done ? 'check' : 'dl')}</button>` : t.vote ? `<button class="rb rvote${isVoted(t) ? ' on' : ''}" aria-label="Me gusta">${voteInner(t)}</button>` : '') +
       '</div>';
@@ -4092,19 +4031,14 @@
   function listHead() {
     const s = cur;
     const head = el('<div class="lhead"></div>');
-    if (s.canFilter && ui3()) return head;
-    if (s.canFilter) {
-      const b = el(`<button class="fsum">${i('sliders')}<span><b>${esc(s.title)}</b><small>${esc(describeFilters(s.filters))}${s.cut ? ' · género filtrado aquí' : ''}</small></span></button>`);
-      b.addEventListener('click', () => filtersGo());
-      head.appendChild(b);
-      return head;
-    }
+    // (las listas con filtros los llevan arriba, en el selector)
+    if (s.canFilter) return head;
     const sub = sourceSub(s);
     let fnewEl = null;
     const h = el(`<div class="shead">${s.release && s.release.cover ? '<img class="scov" alt="">' : ''}<div class="stx">${kindName(s) ? '<div class="skind">' + esc(kindName(s)) + '</div>' : ''}<div class="stitle">${esc(s.title)}</div>${sub ? '<div class="ssub">' + esc(sub) + '</div>' : ''}</div>${s.follow ? '<button class="btn fol"></button>' : ''}</div>`);
     const cov = $('.scov', h);
     if (cov) cov.src = s.release.cover;
-    if (ui3() && s.key === 'followed') {
+    if (s.key === 'followed') {
       const n = tracks.filter((t) => folNew.has(t.id)).length;
       const nb = el(`<div class="fnew">${n ? `<span class="fnb">${n} ${n === 1 ? 'nueva' : 'nuevas'}</span><button class="btn pri fplay">${i('play')}Escuchar las nuevas</button>` : '<span class="fnz">Nada nuevo desde la última vez</span>'}</div>`);
       const fp = $('.fplay', nb);
@@ -4143,7 +4077,7 @@
   const skelRows = () => '<div class="skrows">' + '<div class="skrow"><span class="sk sk-cv"></span><span class="skt"><span class="sk sk-m"></span><span class="sk sk-s"></span><span class="sk sk-xs"></span></span></div>'.repeat(7) + '</div>';
   function emptyBlock() {
     const s = cur;
-    if (ui3() && s.loading) return el(skelRows());
+    if (s.loading) return el(skelRows());
     const login = !s.loading && s.needLogin;
     const e = el(`<div class="lempty">${s.loading ? 'Cargando…' : s.error ? 'No se ha podido cargar: ' + esc(s.error) : esc(siteMsg(s))}
       <div class="stack" style="align-items:center">${login ? '<button class="btn pri blogin">Iniciar sesión</button>' : ''}${s.error || (!s.loading && s.bounced) ? '<button class="btn' + (login ? '' : ' pri') + ' bretry">Reintentar</button>' : ''}${!s.loading && s.url && !login && !/^(max|chat)$/.test(s.kind) ? '<button class="btn bweb">Abrir en la web</button>' : ''}${s.key === 'followed' && !s.loading && !login ? '<button class="btn bfed">Editar seguidos en la web</button>' : ''}</div>${login ? '<div class="note" style="margin-top:16px">¿Es una pestaña privada (incógnito)? Ahí Safari no guarda tu sesión: abre Soundeo en una pestaña normal y no tendrás que iniciarla.</div>' : ''}</div>`);
@@ -4226,7 +4160,7 @@
       if (t.genre !== lastGenre) {
         lastGenre = t.genre;
         const n = shown.filter((x) => x.genre === t.genre).length;
-        html += `<div class="gh">${ui3() ? '<b class="ghd" style="--gh:' + genreHue(t.genre || 'Otros') + '"></b>' : ''}${esc(t.genre || 'Otros')} <span>${n}</span></div>`;
+        html += `<div class="gh"><b class="ghd" style="--gh:${genreHue(t.genre || 'Otros')}"></b>${esc(t.genre || 'Otros')} <span>${n}</span></div>`;
       }
       html += rowHtml(t);
     });
@@ -4255,7 +4189,7 @@
     return html;
   }
   // 2.2.1 · Diseño 2: en los resultados de una búsqueda no hay «Todas / Sin escuchar» (están las pestañas por tipo)
-  const srch3 = () => !!cur && cur.kind === 'search' && ui3();
+  const srch3 = () => !!cur && cur.kind === 'search';
   const allShown = (list) => (prefs.listFilter === 'new' && !srch3() ? list.filter((t) => !isHeard(t) || (current && current.id === t.id)) : list);
   function allList(frag) {
     if (srch3()) { searchList(frag); return; }
@@ -4288,7 +4222,7 @@
      abrir esa pestaña: 2 peticiones la primera vez, 1 en cada una de las otras. Con menos de 3 letras la web no sugiere. */
   const STABS = [['tracks', 'Canciones'], ['artists', 'Artistas'], ['releases', 'Discos'], ['labels', 'Sellos']];
   const SUG = { artists: ['Artists', 'artist', 'Artista', 'artista', 'artistas'], releases: ['Releases', 'release', 'Disco', 'disco', 'discos'], labels: ['Labels', 'label', 'Sello', 'sello', 'sellos'] };
-  const stabOf = (s) => (s && s.kind === 'search' && ui3() && SUG[s.stab] ? s.stab : 'tracks');
+  const stabOf = (s) => (s && s.kind === 'search' && SUG[s.stab] ? s.stab : 'tracks');
   const initial = (n) => (String(n || '').match(/[\p{L}\p{N}]/u) || ['?'])[0].toUpperCase();
   function sugGet(path, q) {
     return fetch(location.origin + path + '?term=' + encodeURIComponent(q), { credentials: 'include', headers: { 'X-Requested-With': 'XMLHttpRequest', Accept: 'application/json, text/javascript, */*; q=0.01' } })
@@ -4408,7 +4342,7 @@
   }
   function setStab(k) {
     const s = cur;
-    if (!s || s.kind !== 'search' || !ui3() || stabOf(s) === k) return;
+    if (!s || s.kind !== 'search' || stabOf(s) === k) return;
     s.stab = SUG[k] ? k : '';
     listProg();
     renderList();
@@ -4514,14 +4448,14 @@
     let lp = null;
     let lpFired = false; // la pulsación larga ya ha abierto el menú: el toque que queda no cuenta
     const rowOf = (e) => { const r = e.target.closest && e.target.closest('.row'); return r ? { r, t: byId.get(r.dataset.id) } : null; };
-    // 2.1.5 (diseño nuevo): un dedo que se ha arrastrado más de 6 px no es un toque (Safari lo da por toque hasta unos 10)
+    // 2.1.5: un dedo que se ha arrastrado más de 6 px no es un toque (Safari lo da por toque hasta unos 10)
     let tq = null;
     listEl.addEventListener('touchstart', (e) => { const p = e.touches[0]; tq = e.touches.length === 1 ? { x: p.clientX, y: p.clientY, mv: false, t: performance.now() } : null; }, { passive: true });
     listEl.addEventListener('touchmove', (e) => { const p = e.touches[0]; if (tq && p && (Math.abs(p.clientX - tq.x) > 6 || Math.abs(p.clientY - tq.y) > 6)) tq.mv = true; }, { passive: true });
     listEl.addEventListener('click', (e) => {
       const dragged = tq && tq.mv && performance.now() - tq.t < 2000;
       tq = null;
-      if (dragged && prefs.ui2) return;
+      if (dragged) return;
       const er = e.target.closest && e.target.closest('.erow'); // 2.2.1: un artista, disco o sello de los resultados
       if (er) { openEnt(er.dataset.k, er.dataset.id); return; }
       const x = rowOf(e);
@@ -4741,7 +4675,7 @@
       $('.bplay', root).innerHTML = ic;
       $('.mplay', root).innerHTML = ic;
       // 2.2 · Diseño 2: el botón de «Sigue escuchando», si es lo que suena
-      const hp = ui3() && $('.pg.on .hmcont[data-cur] .hmplay', root);
+      const hp = $('.pg.on .hmcont[data-cur] .hmplay', root);
       if (hp) hp.innerHTML = ic;
     }
     if (feedEl) {
@@ -4805,7 +4739,7 @@
   onAudio('playing', () => {
     app && app.classList.remove('spin');
     paintPlayer();
-    if (ui3() && current) saveLastPlay(current); // 2.2: «Sigue escuchando» = lo que ha sonado de verdad
+    if (current) saveLastPlay(current); // 2.2: «Sigue escuchando» = lo que ha sonado de verdad
     if (pl.t0) {
       // cuánto ha tardado en empezar a sonar (para el diagnóstico: precargada vs. sin precargar)
       const ms = Math.round(performance.now() - pl.t0);
@@ -4835,7 +4769,7 @@
   onAudio('timeupdate', () => {
     const now = performance.now();
     if (now - lastProgPaint > 240) { lastProgPaint = now; paintProgress(); }
-    if (current && !audio.paused && audio.currentTime >= HEARD_AFTER) { if (!heard.has(current.id)) markHeard(current.id); keepNote(current.id); if (ui3()) noteActive(); }
+    if (current && !audio.paused && audio.currentTime >= HEARD_AFTER) { if (!heard.has(current.id)) markHeard(current.id); keepNote(current.id); noteActive(); }
     if (wantPlay && now - aheadAt > 2500) preloadAhead();
   });
   onAudio('ended', () => {
@@ -5086,7 +5020,7 @@
     return favListBusy;
   }
   function favStoredSync(s) {
-    if (!ui3() || !s || (s.kind !== 'max' && s.kind !== 'chat') || !s.tracks.length) return;
+    if (!s || (s.kind !== 'max' && s.kind !== 'chat') || !s.tracks.length) return;
     favListGet().then((fl) => {
       s.tracks.forEach((t) => {
         if (favPending.has(t.id) || favKnown.has(t.id)) return; // lo que ya se sabe (un toque o lo que dijo Soundeo al sonar) manda
@@ -5434,9 +5368,7 @@
   function moreSheet(t) {
     const opts = [];
     const m = metaCache[t.id];
-    if (ui3()) {
-      opts.push({ label: 'Enviar a un chat', hint: 'A una de tus conversaciones', icon: 'send', cls: 'osend', fn: () => sendToChat(t) });
-    }
+    opts.push({ label: 'Enviar a un chat', hint: 'A una de tus conversaciones', icon: 'send', cls: 'osend', fn: () => sendToChat(t) });
     if (m && m.ar && m.ar.length) m.ar.slice(0, 4).forEach((a) => opts.push({ label: a[1], hint: 'Artista · ver sus tracks', icon: 'user', fn: () => openSource(artistDesc(a[0], a[1]), { view: 'list' }) }));
     else if (t.artist) opts.push({ label: t.artist, hint: 'Artista · ver sus tracks', icon: 'user', fn: () => openArtist(t) });
     if (t.releaseUrl) opts.push({ label: t.release || 'Release', hint: 'Release · ver todos sus tracks', icon: 'disc', fn: () => openRelease(t) });
@@ -5480,9 +5412,9 @@
   const songQuery = (t) => clean((t.artist || '') + ' ' + t.name);
   const musicLinksHtml = (t) => MUSIC.map((m) => `<a class="mlink ${m.key}" target="_blank" rel="noopener" draggable="false" href="${esc(m.url(songQuery(t)))}" aria-label="Buscar en ${m.name}"><span class="mn">${m.lines.map(esc).join('<br>')}</span><i class="mgo">${ICON.go}</i></a>`).join('');
 
-  /* ───────────── Ajustes por capas (2.1, solo con el diseño nuevo) ───────────── */
-  // Con el diseño nuevo, Ajustes es una pantalla propia: cada fila entra en la suya y enseña el valor actual sin
-  // entrar; ‹ (o el gesto «atrás» de Safari) vuelve una capa. El diseño de siempre sigue con su hoja (openSettings).
+  /* ───────────── Ajustes por capas (2.1) ───────────── */
+  // Ajustes es una pantalla propia: cada fila entra en la suya y enseña el valor actual sin entrar; ‹ (o el gesto
+  // «atrás» de Safari) vuelve una capa. Home y Chat (2.2, 2.3) son pantallas del mismo tipo.
   function pgOpen(id, arg, opts) {
     if (!pgEl) return;
     closeSheets();
@@ -5580,8 +5512,8 @@
   // Tono, lista compacta y tamaño de letra: se aplican al momento, sin recargar.
   function applyLook() {
     if (!root) return;
-    root.classList.toggle('dense', !!pref2('dense'));
-    root.classList.toggle('bigtx', !!pref2('bigText'));
+    root.classList.toggle('dense', !!prefs.dense);
+    root.classList.toggle('bigtx', !!prefs.bigText);
     // el tono se escribe al rellenar cada tarjeta y cada fila: repintar lo que hay
     tracks.forEach((t) => { if (metaCache[t.id]) paintMeta(t); });
     requestAnimationFrame(() => { layoutCards(); if (view === 'feed') feedJump(activeIdx); });
@@ -5647,7 +5579,7 @@
   let folNew = new Set((() => { const v = SS.get('folNew', []); return Array.isArray(v) ? v : []; })());
   let folCache = null; // { t, tracks } — la página 1 de Seguidos, para Home (vale 10 minutos)
   let folBusy = null;
-  const isNewFol = (t) => ui3() && !!cur && cur.key === 'followed' && folNew.has(t.id);
+  const isNewFol = (t) => !!cur && cur.key === 'followed' && folNew.has(t.id);
   const folSeen = () => LS.get('folSeen', null); // { t, ids, day }: lo que había la última vez que se abrió Seguidos
   const folMini = (list) => list.slice(0, 100).map((t) => ({ id: t.id, name: t.name, artist: t.artist, mix: t.mix, cover: t.cover }));
   // Nuevo = no estaba la última vez y es más reciente que lo más antiguo de entonces (los ids de Soundeo crecen con el
@@ -5676,7 +5608,7 @@
     folCommit();
   }
   function folCommit() {
-    if (!cur || !cur.folPending || cur.key !== 'followed' || !cur.tracks.length || !isOpen || overOn() || document.hidden || !ui3()) return;
+    if (!cur || !cur.folPending || cur.key !== 'followed' || !cur.tracks.length || !isOpen || overOn() || document.hidden) return;
     cur.folPending = false;
     folMark(cur.tracks);
   }
@@ -5699,7 +5631,7 @@
   // «Sigue escuchando»: la última canción que sonó y la lista de la que venía
   const navDesc = (s) => (s ? { kind: s.kind, key: s.key, title: s.title, url: s.url, filters: s.filters, canFilter: s.canFilter, hide: s.hide, loose: s.loose, xhr: s.xhr, refId: s.refId, query: s.query, web: s.web, conv: s.conv || undefined } : null);
   function saveLastPlay(t) {
-    if (!ui3() || !t) return;
+    if (!t) return;
     const s = queue && queue.src && queue.src.tracks.includes(t) ? queue.src : tracks.includes(t) ? cur : stack.find((x) => x.tracks.includes(t)) || cur;
     LS.set('lastPlay', { t: Date.now(), id: t.id, name: t.name, artist: t.artist, mix: t.mix, cover: t.cover, trackUrl: t.trackUrl, src: navDesc(s), srcTitle: s ? s.title : '' });
   }
@@ -5723,7 +5655,6 @@
   const tabNow = () => (pgStack[0] ? pgStack[0].id : srchEl && srchEl.classList.contains('on') ? 'search' : null);
   let lastNavT = 0;
   function saveLastNav() {
-    if (!ui3()) return;
     clearTimeout(lastNavT);
     lastNavT = setTimeout(() => {
       if (!cur || !isOpen) return;
@@ -5733,7 +5664,7 @@
   }
   // Más de una hora sin usarla: al volver se abre en Home, como recién arrancada
   function homeIfIdle() {
-    if (!ui3() || !isOpen || document.hidden) return;
+    if (!isOpen || document.hidden) return;
     const last = LS.get('lastActive', 0);
     if (audio && !audio.paused) { noteActive(true); return; }
     if (last && Date.now() - last > HOUR) { closeSheets(); homeGo(); }
@@ -5741,7 +5672,7 @@
   }
   // Arranque con el Diseño 2: Home si hace más de una hora; si no, la pestaña donde se estaba.
   function ui3Boot(cont) {
-    if (!ui3() || !isOpen) return;
+    if (!isOpen) return;
     const last = LS.get('lastActive', 0);
     noteActive(true);
     if (!last || Date.now() - last > HOUR) { homeGo(); return; }
@@ -5900,24 +5831,6 @@
     b.appendChild(g);
     return g;
   }
-  // La versión, abajo de Ajustes: tocarla 5 veces seguidas desbloquea el «Diseño 2» (escondido hasta que esté listo)
-  function versionTaps(node) {
-    let n = 0;
-    let t0 = 0;
-    node.addEventListener('click', () => {
-      const now = Date.now();
-      n = now - t0 < 1500 ? n + 1 : 1;
-      t0 = now;
-      if (n < 5) return;
-      n = 0;
-      const where = prefs.ui2 ? 'Ajustes → Apariencia' : 'Ajustes → Pantalla';
-      if (prefs.ui3Unlocked) { toast('El Diseño 2 ya está desbloqueado: ' + where); return; }
-      prefs.ui3Unlocked = true;
-      savePrefs();
-      if (root && $('.s-settings.on', root)) openSettings();
-      toast('Diseño 2 desbloqueado: está en ' + where, null, null, 4000);
-    });
-  }
   function settings3(b) {
     fdraft = null;
     const canF = !!(cur && cur.canFilter);
@@ -5939,7 +5852,7 @@
       loader() ? [{ cls: 'r-upd', icon: 'refresh', label: 'Buscar actualización', val: 'Versión ' + VERSION, go: false, fn: checkUpdate }, 190] : null,
       [{ cls: 'r-web', icon: 'ext', label: 'Ver la web original', go: false, fn: () => { pgClose(); closeApp(); } }, 230],
     ]);
-    versionTaps(b.appendChild(el(`<div class="note vnote">Soundeo Feed ${VERSION}${loader() ? ' · se actualiza sola' : ''}${acc ? ' · Premium: ' + esc(acc) : ''}</div>`)));
+    b.appendChild(el(`<div class="note vnote">Soundeo Feed ${VERSION}${loader() ? ' · se actualiza sola' : ''}${acc ? ' · Premium: ' + esc(acc) : ''}</div>`));
     return 'Ajustes';
   }
   function filters3(b, foot, mode) {
@@ -6643,7 +6556,7 @@
   function paintChatBadge() {
     const b = root && $('.tabs button[data-t="chat"] .tbdg', root);
     if (!b) return;
-    const n = ui3() ? unreadAll() : 0;
+    const n = unreadAll();
     b.textContent = n > 99 ? '99+' : n ? String(n) : '';
     b.classList.toggle('on', n > 0);
   }
@@ -6779,7 +6692,7 @@
   function chatTick() {
     clearTimeout(chatTimer);
     chatTimer = setTimeout(chatTick, 5000);
-    if (!isOpen || document.hidden || !ui3()) return;
+    if (!isOpen || document.hidden) return;
     const open = chatOpenId();
     const now = Date.now();
     chatConvs().forEach((c) => {
@@ -6971,7 +6884,6 @@
   }
   // Abrir la conversación (la pestaña Chat y, encima, la conversación)
   function chatOpenConv(id, back) {
-    if (!ui3()) return;
     closeSheets();
     closeSearch();
     if (back) {
@@ -7010,7 +6922,6 @@
     if (!j || !j.c) return;
     SS.del('join');
     if (Date.now() - (j.t || 0) > 30 * 60000) return;
-    if (!ui3()) { toast('Te han invitado a un chat: está en la versión nueva de la app, que aún no tienes'); return; }
     setTimeout(() => { closeSheets(); closeSearch(); pgOpen('chat', null, { root: true }); pgOpen('chat-join', { key: j.c }); }, 300);
   }
 
@@ -7018,7 +6929,6 @@
   const hueOf = (s) => genreHue(String(s || ''));
   const avatar = (name, hue, cls) => `<span class="chav${cls ? ' ' + cls : ''}" style="--ih:${hue}">${esc(initial(name))}</span>`;
   function chatGo() {
-    if (!ui3()) { toast('El chat llega en una próxima versión'); return; }
     closeSheets();
     closeSearch();
     pgOpen('chat', null, { root: true });
@@ -7028,12 +6938,16 @@
     const convs = chatConvs();
     paintChatBadge();
     if (!convs.length) {
+      // 2.4: sin Dropbox en este móvil ni ninguna conversación (un amigo al que aún no han invitado), lo principal es
+      // unirse: crear pide conectar Dropbox, y la app de Dropbox del chat solo deja conectar a su dueño.
+      const own = !!dbxOwn();
       b.innerHTML = `<div class="cht">
         <div class="chb"><span class="chb1"></span><span class="chb2">${i('note')}</span></div>
         <h3>Pásate canciones con tus amigos</h3>
-        <p>Conversaciones con clave, canciones como tarjeta y un toque para escucharlas en el Feed.</p>
-        <button class="btn pri full chnew">Nueva conversación</button>
-        <button class="btn full chline chjoin">Unirme con una clave</button>
+        <p>${own ? 'Conversaciones con clave, canciones como tarjeta y un toque para escucharlas en el Feed.' : 'Pide a un amigo que ya esté en el chat que te invite: te llegará un enlace con la clave.'}</p>
+        ${own ? `<button class="btn pri full chnew">Nueva conversación</button>
+        <button class="btn full chline chjoin">Unirme con una clave</button>` : `<button class="btn pri full chjoin">Unirme con una clave</button>
+        <button class="chsm chnew">Nueva conversación</button>`}
         <p class="chnote">Sin notificaciones: lo nuevo aparece al abrir Soundeo.</p>
       </div>`;
     } else {
@@ -7406,7 +7320,7 @@
   }
   // Enviar una canción (desde ⋯ o el botón «Enviar» junto a la portada): elegir conversación, nota opcional y Enviar
   function sendToChat(t) {
-    if (!ui3() || !t) return;
+    if (!t) return;
     closeSheets();
     closeSearch();
     pgOpen('chat-send', snapOf(t), { root: true });
@@ -7417,7 +7331,7 @@
     b.innerHTML = `<div class="chform"><div class="chsong"><img alt="" src="${esc(coverAt(s.cover || '', '110') || s.cover || '')}"><span class="mtt"><b>${esc(s.name || '')}</b><small>${esc([s.artist, s.mix].filter(Boolean).join(' · '))}</small></span></div></div>`;
     const f = $('.chform', b);
     if (!convs.length) {
-      f.appendChild(el('<p class="chp">Aún no estás en ninguna conversación. Crea una o únete con una clave, y vuelve a mandarla.</p>'));
+      f.appendChild(el('<p class="chp">' + (dbxOwn() ? 'Aún no estás en ninguna conversación. Crea una o únete con una clave, y vuelve a mandarla.' : 'Aún no estás en ninguna conversación. Pide a un amigo que ya esté en el chat que te invite y vuelve a mandarla.') + '</p>'));
       const go = el('<button class="btn pri">Ir a Chat</button>');
       go.addEventListener('click', chatGo);
       foot.appendChild(go);
@@ -7454,27 +7368,7 @@
   const PAGES = {
     // primera capa: lo que hay y cómo está, sin entrar
     settings(b) {
-      if (ui3()) return settings3(b);
-      fdraft = null;
-      const add = (x) => { const n = typeof x === 'string' ? el(x) : x; b.appendChild(n); return n; };
-      const canF = !!(cur && cur.canFilter);
-      const curVal = canF
-        ? cur.title + ' · ' + (comboKey(cur.filters) === comboKey(defFilters) && !cur.filters.search ? 'sin cambios' : describeFilters(cur.filters))
-        : (cur ? cur.title + ' · ' : '') + 'esta lista no tiene filtros';
-      const acc = clean($('#top-menu-account span') && $('#top-menu-account span').textContent);
-      add('<div class="sec">Listas</div>');
-      add(pgRow({ cls: 'r-fstart', icon: 'sliders', label: 'Filtros predeterminados', val: describeFilters(defFilters), fn: () => pgOpen('filters', 'start') }));
-      add(pgRow({ cls: 'r-fcur', icon: 'rows', label: 'Filtros actuales', val: curVal, disabled: !canF, fn: () => pgOpen('filters', 'cur') }));
-      add(pgRow({ cls: 'r-start', icon: 'feed', label: 'Al abrir', val: sectionByKey(prefs.startSection || 'avail').name + ' · vista ' + (prefs.startView === 'list' ? 'Lista' : 'Feed'), fn: () => pgOpen('start') }));
-      add('<div class="sec">Escuchar</div>');
-      add(pgRow({ cls: 'r-play', icon: 'play', label: 'Reproducción', val: 'Saltos −' + skipBack() + ' / +' + skipFwd() + ' s · precarga ' + (prefs.preload ? 'activada' : 'apagada'), fn: () => pgOpen('play') }));
-      add(pgRow({ cls: 'r-look', icon: 'eye', label: 'Apariencia', val: 'Tono ' + keyFmtName() + ' · lista ' + (prefs.dense ? 'compacta' : 'cómoda') + ' · letra ' + (prefs.bigText ? 'grande' : 'normal'), fn: () => pgOpen('look') }));
-      add('<div class="sec">App</div>');
-      add(pgRow({ cls: 'r-diag', icon: 'more', label: 'Diagnóstico', val: 'Para Claude', go: false, fn: diagnostics }));
-      if (loader()) add(pgRow({ cls: 'r-upd', icon: 'fwd', label: 'Buscar actualización', val: 'Versión ' + VERSION, go: false, fn: checkUpdate }));
-      add(pgRow({ cls: 'r-web', icon: 'ext', label: 'Ver la web original', go: false, fn: () => { pgClose(); closeApp(); } }));
-      versionTaps(add(`<div class="note vnote">Soundeo Feed ${VERSION}${loader() ? ' · se actualiza sola' : ''}${acc ? ' · Premium: ' + esc(acc) : ''}</div>`));
-      return 'Ajustes';
+      return settings3(b);
     },
     // con qué arranca la app
     start(b) {
@@ -7534,12 +7428,10 @@
         <div class="lab">Tamaño de letra</div>
         ${pgSeg('ltx', [['0', 'Normal'], ['1', 'Grande']], prefs.bigText ? '1' : '0')}
         <div class="note">La letra grande se nota sobre todo en la lista; en el feed crece poco, para que todo siga cabiendo.</div>
-        ${ui3() ? `<div class="lab">Barra de pestañas</div>
+        <div class="lab">Barra de pestañas</div>
         ${pgSeg('tbl', [['settings', 'Ajustes'], ['list', 'Lista']], tabsB() ? 'list' : 'settings')}
-        <div class="note tbn"></div>` : ''}
+        <div class="note tbn"></div>
         <div class="sec">Pantalla</div>
-        ${ui3() ? '' : tgHtml('ui2', 'Diseño nuevo (en pruebas)', 'Pestañas abajo (Feed, Lista, Buscar, Chat, Ajustes) y la lista se elige arriba. Solo en vertical')}
-        ${prefs.ui3Unlocked ? tgHtml('ui3', 'Diseño 2 (en pruebas)', 'Home, color coral, iconos nuevos y Ajustes en bloques. Solo lo ves tú hasta que lo saques para todos') : ''}
         ${tgHtml('immersive', 'Esconder la barra de Safari', 'Desliza hacia arriba una vez y la barra se queda pequeña (en horizontal desaparece). Vuelve si la tocas')}
 `;
       const ex = () => { $('.kfx', b).textContent = 'se verá «' + keyText('Amin') + '»'; };
@@ -7548,82 +7440,15 @@
       wireSeg(b, 'ldn', (v) => { prefs.dense = v === '1'; savePrefs(); applyLook(); });
       wireSeg(b, 'ltx', (v) => { prefs.bigText = v === '1'; savePrefs(); applyLook(); });
       const tbn = $('.tbn', b);
-      const tbText = () => { if (tbn) tbn.textContent = tabsB() ? 'Home, Feed, Lista, Buscar y Chat. Ajustes está en Home (arriba a la derecha).' : 'Home, Feed, Buscar, Chat y Ajustes. Feed y Lista se cambian arriba a la derecha.'; };
+      const tbText = () => { tbn.textContent = tabsB() ? 'Home, Feed, Lista, Buscar y Chat. Ajustes está en Home (arriba a la derecha).' : 'Home, Feed, Buscar, Chat y Ajustes. Feed y Lista se cambian arriba a la derecha.'; };
       tbText();
-      if (tbn) wireSeg(b, 'tbl', (v) => { prefs.tabLayout = v === 'list' ? 'list' : 'settings'; savePrefs(); applyUi3(true); tbText(); });
+      wireSeg(b, 'tbl', (v) => { prefs.tabLayout = v === 'list' ? 'list' : 'settings'; savePrefs(); applyTabs(true); tbText(); });
       wireSwitches(b);
-      // al apagar el diseño nuevo esta pantalla deja de existir: decir dónde quedan los ajustes
-      const s2 = $('.sw[data-p="ui2"]', b);
-      if (s2) s2.addEventListener('click', () => { if (!prefs.ui2) toast('Diseño de siempre: los ajustes vuelven a su botón de arriba'); });
       return 'Apariencia';
     },
     // segunda capa: filtros predeterminados ('start') o los de la lista que se ve ('cur')
     filters(b, foot, mode) {
-      if (ui3()) return filters3(b, foot, mode);
-      const isStart = mode === 'start';
-      if (!isStart && !(cur && cur.canFilter)) {
-        b.appendChild(el('<div class="note" style="margin-top:10px">Esta lista no tiene filtros.</div>'));
-        return 'Filtros actuales';
-      }
-      if (!fdraft || fdraft.mode !== mode || (!isStart && fdraft.src !== cur)) {
-        const f0 = cleanFilters(isStart ? defFilters : cur.filters);
-        if (isStart) f0.search = '';
-        fdraft = { mode, f: f0, src: isStart ? null : cur, dirty: false };
-      }
-      const f = fdraft.f;
-      if (orderBpm(f) && isStart) setStartFilters(f);
-      const loose = !isStart && !!cur.loose;
-      const add = (x) => { const n = typeof x === 'string' ? el(x) : x; b.appendChild(n); return n; };
-      add(`<div class="note" style="margin-top:6px">${isStart ? 'Con qué se abren la app y las secciones del menú. Seguidos va siempre sin filtros.' : 'Filtros de ' + esc(cur.title) + '.' + (loose ? ' En esta sección Soundeo puede no aplicar todos; el género se filtra en la app.' : '')}</div>`);
-      add(pgRow({ cls: 'r-gen', label: 'Géneros', val: f.genres.length ? shortList(f.genres.map(genreName)) : 'Todos', small: f.genres.length ? String(f.genres.length) : '', fn: () => pgOpen('f-genres') }));
-      add(pgRow({ cls: 'r-bpm', label: 'BPM', val: bpmText(f), fn: () => pgOpen('f-bpm') }));
-      add(pgRow({ cls: 'r-key', label: 'Tono', val: f.keys.length ? shortList(f.keys.map((k) => (camelot(k) ? camelot(k) + ' ' : '') + k)) : 'Cualquiera', small: f.keys.length ? String(f.keys.length) : '', fn: () => pgOpen('f-keys') }));
-      if (!loose) {
-        add(pgRow({
-          cls: 'r-time', label: 'Fecha de lanzamiento', val: timeName(f.time), go: false,
-          fn: () => actionSheet('Fecha de lanzamiento', '', '', TIME_OPTS.map(([v, n]) => ({ label: n, small: String(f.time) === v ? '●' : '', fn: () => { f.time = v; fTouched(); pgRender(true); } }))),
-        }));
-        add(pgRow({
-          cls: 'r-type', label: 'Tipo de track', val: typeName(f.trackType), go: false,
-          fn: () => actionSheet('Tipo de track', '', '', TYPE_OPTS.map(([v, n]) => ({ label: n, small: String(f.trackType || '0') === v ? '●' : '', fn: () => { f.trackType = v; fTouched(); pgRender(true); } }))),
-        }));
-      }
-      if (!isStart && !loose) {
-        add('<div class="lab">Buscar por título</div>');
-        const inp = add('<input class="txt srch-t" type="search" placeholder="Mín. 3 letras" autocomplete="off" autocapitalize="off">');
-        inp.value = f.search || '';
-        inp.addEventListener('input', () => { f.search = clean(inp.value); fdraft.dirty = true; });
-        const tg = add('<div class="tg"><div><b>Solo disponibles</b><small>Oculta los tracks que solo se pueden votar</small></div><button class="sw sw-av" aria-label="Solo disponibles"></button></div>');
-        const sw = $('.sw-av', tg);
-        sw.classList.toggle('on', String(f.available) !== '0');
-        sw.addEventListener('click', () => { f.available = String(f.available) === '0' ? '1' : '0'; sw.classList.toggle('on', String(f.available) !== '0'); fdraft.dirty = true; });
-      }
-      const same = comboKey(f) === comboKey(defFilters);
-      if (isStart) {
-        add(pgRow({ cls: 'r-clear', icon: 'close', label: 'Quitar todos los filtros', go: false, disabled: comboKey(f) === comboKey({}), fn: () => { Object.assign(f, comboOf({})); fTouched(); pgRender(true); } }));
-      } else {
-        add(pgRow({ cls: 'r-reset', icon: 'back', label: 'Volver a los predeterminados', val: same ? 'Ya son estos' : describeFilters(defFilters), go: false, disabled: same, fn: () => { Object.assign(f, comboOf(defFilters)); fTouched(); pgRender(true); } }));
-      }
-      add(`<div class="sec">Guardados <span class="svn">${savedFilters.length} de ${MAX_SAVED}</span></div>`);
-      const here = comboKey(f);
-      savedFilters.forEach((sv) => {
-        const on = comboKey(sv.f) === here;
-        const r = add(`<div class="svrow${on ? ' on' : ''}"><button class="opt svgo"><span class="ol"><span>${esc(sv.name)}</span><em>${esc(describeFilters(sv.f))}</em></span>${on ? '<small>●</small>' : ''}</button><button class="rb svmore" aria-label="Opciones de ${esc(sv.name)}">${i('more')}</button></div>`);
-        $('.svgo', r).addEventListener('click', () => useSaved(sv));
-        $('.svmore', r).addEventListener('click', () => savedMenu(sv));
-      });
-      if (!savedFilters.length) add(`<div class="note" style="margin-top:0">Guarda hasta ${MAX_SAVED} combinaciones de filtros para cambiar de una a otra con un toque.</div>`);
-      add(pgRow({ cls: 'r-save', icon: 'plus', label: 'Guardar combinación', val: 'Los filtros de esta pantalla', go: false, fn: saveComboGo }));
-      if (!isStart) {
-        add(pgRow({
-          cls: 'r-pin', icon: 'check', label: 'Fijar como predeterminados', val: same ? 'Ya son los predeterminados' : 'La app se abrirá con estos filtros', go: false, disabled: same,
-          fn: () => { orderBpm(f); setStartFilters(f); toast('Fijados: la app se abrirá con estos filtros'); pgRender(true); },
-        }));
-        const ap = el('<button class="btn pri bapply">Aplicar filtros</button>');
-        ap.addEventListener('click', applyDraft);
-        foot.appendChild(ap);
-      }
-      return isStart ? 'Filtros predeterminados' : 'Filtros actuales';
+      return filters3(b, foot, mode);
     },
     // tercera capa
     'f-genres'(b) {
@@ -7644,56 +7469,6 @@
       $('.gclear', b).addEventListener('click', (e) => { e.preventDefault(); f.genres = []; fTouched(); paint(); });
       paint();
       return 'Géneros';
-    },
-    'f-bpm'(b) {
-      if (!fdraft) { pgPop(0); return ''; }
-      const f = fdraft.f;
-      b.innerHTML = `<div class="lab" style="margin-top:10px">De cuánto a cuánto <a href="#" class="bpmclear">Quitar</a></div>
-        <div class="bpm"><input class="bmin" type="number" inputmode="numeric" placeholder="mín" min="0" max="260" aria-label="BPM mínimo"><span>–</span><input class="bmax" type="number" inputmode="numeric" placeholder="máx" min="0" max="260" aria-label="BPM máximo"></div>
-        <div class="presets">${[[120, 126], [124, 130], [127, 140], [130, 140], [135, 150]].map(([a, z]) => `<button class="tag bp" data-a="${a}" data-z="${z}">${a}–${z}</button>`).join('')}</div>`;
-      const mn = $('.bmin', b);
-      const mx = $('.bmax', b);
-      const paint = (fields) => {
-        if (fields) { mn.value = f.bpmMin != null ? f.bpmMin : ''; mx.value = f.bpmMax != null ? f.bpmMax : ''; }
-        $$('.bp', b).forEach((x) => x.classList.toggle('on', +x.dataset.a === f.bpmMin && +x.dataset.z === f.bpmMax));
-      };
-      // se guarda mientras se escribe: en el iPhone, tocar ‹ no le quita el foco al campo
-      const read = () => {
-        const a = parseInt(mn.value, 10);
-        const z = parseInt(mx.value, 10);
-        f.bpmMin = isFinite(a) ? Math.max(0, Math.min(260, a)) : null;
-        f.bpmMax = isFinite(z) ? Math.max(0, Math.min(260, z)) : null;
-        fTouched();
-        paint(false);
-      };
-      mn.addEventListener('input', read);
-      mx.addEventListener('input', read);
-      const tidy = () => { if (orderBpm(f)) fTouched(); paint(true); };
-      mn.addEventListener('change', tidy);
-      mx.addEventListener('change', tidy);
-      $$('.bp', b).forEach((x) => x.addEventListener('click', () => { f.bpmMin = +x.dataset.a; f.bpmMax = +x.dataset.z; fTouched(); paint(true); }));
-      $('.bpmclear', b).addEventListener('click', (e) => { e.preventDefault(); f.bpmMin = f.bpmMax = null; fTouched(); paint(true); });
-      paint(true);
-      return 'BPM';
-    },
-    'f-keys'(b) {
-      if (!fdraft) { pgPop(0); return ''; }
-      const f = fdraft.f;
-      b.innerHTML = `<div class="lab" style="margin-top:10px"><span class="gcount"></span><a href="#" class="gclear">Quitar todos</a></div>
-        <div class="tags tg-keys">${keyOptions().map((k) => `<button class="tag" data-id="${esc(k.id)}"><small>${esc(k.cam)}</small>${esc(k.id)}</button>`).join('')}</div>`;
-      const paint = () => {
-        $$('.tag', b).forEach((x) => x.classList.toggle('on', f.keys.includes(x.dataset.id)));
-        $('.gcount', b).textContent = f.keys.length ? f.keys.length + (f.keys.length === 1 ? ' tono' : ' tonos') : 'Cualquier tono';
-      };
-      $$('.tag', b).forEach((x) => x.addEventListener('click', () => {
-        const id = x.dataset.id;
-        f.keys = f.keys.includes(id) ? f.keys.filter((k) => k !== id) : f.keys.concat(id);
-        fTouched();
-        paint();
-      }));
-      $('.gclear', b).addEventListener('click', (e) => { e.preventDefault(); f.keys = []; fTouched(); paint(); });
-      paint();
-      return 'Tono';
     },
     // nombre de una combinación guardada (nueva o ya existente)
     'f-name'(b, foot, arg) {
@@ -7739,7 +7514,7 @@
   };
 
   /* ───────────── ajustes ───────────── */
-  // Interruptores de un ajuste sí / no (`data-p`): los usan la hoja de siempre y las pantallas del diseño nuevo.
+  // Interruptores de un ajuste sí / no (`data-p`) de las pantallas de Ajustes.
   function wireSwitches(b) {
     $$('.sw[data-p]', b).forEach((x) => {
       const p = x.dataset.p;
@@ -7754,175 +7529,13 @@
           rebuild(current || deck[activeIdx]);
         }
         if (p === 'preload' && !prefs.preload) dropPreloads();
-        if (p === 'immersive') { LS.set('immHint', 0); LS.set('immH', {}); imm.rec = null; immApply(); }
-        if (p === 'ui2') applyUi();
-        if (p === 'ui3') {
-          // el Diseño 2 va encima del diseño nuevo
-          if (prefs.ui3 && !prefs.ui2) prefs.ui2 = true;
-          savePrefs();
-          closeSheets();
-          applyUi();
-          if (pgOn()) pgRender(true);
-          toast(prefs.ui3 ? 'Diseño 2 activado' : 'Vuelves al diseño nuevo');
-        }
+        if (p === 'immersive') { LS.set('immHint', 0); immHintDone = false; LS.set('immH', {}); imm.rec = null; immApply(); }
       });
     });
   }
   function goStart() {
     closeSheets();
     openSource(sectionDesc(prefs.startSection || 'avail'), { root: true, view: 'list' });
-  }
-  function openSettings(mode) {
-    const isStart = mode === 'start';
-    const canF = isStart || !!(cur && cur.canFilter);
-    const loose = !isStart && !!(cur && cur.loose);
-    const f = cleanFilters(isStart ? defFilters : (cur && cur.filters) || defFilters);
-    if (isStart) f.search = '';
-    const s = $('.s-settings', root);
-    const b = $('.sb', s);
-    $('h2', s).textContent = isStart ? 'Filtros al abrir' : 'Ajustes';
-    const genres = genreOptions();
-    const keys = keyOptions();
-    const acc = clean($('#top-menu-account span') && $('#top-menu-account span').textContent);
-    const atStart = !!cur && stack.length === 1 && cur.kind === 'section' && cur.key === (prefs.startSection || 'avail') && (!cur.filters || normFilters(cur.filters) === normFilters(sectionDesc(cur.key).filters));
-    const filterBlock = !canF ? '' : `
-      <div class="sec">${isStart ? 'Filtros de inicio' : 'Filtros de ' + esc(cur.title)}</div>
-      ${loose ? '<div class="note" style="margin-top:0">En esta sección Soundeo puede no aplicar todos los filtros; el género se filtra en la app.</div>' : ''}
-      <div class="lab">Géneros <small class="gcount"></small></div>
-      <div class="tags tg-genres collapsed">${genres.map((g) => `<button class="tag" data-id="${esc(g.id)}">${esc(g.name)}</button>`).join('')}<button class="tag tmore" data-for="tg-genres">＋ Ver los ${genres.length}</button></div>
-      <div class="lab">BPM <a href="#" class="bpmclear">Quitar</a></div>
-      <div class="bpm"><input class="bmin" type="number" inputmode="numeric" placeholder="mín" min="0" max="260"><span>–</span><input class="bmax" type="number" inputmode="numeric" placeholder="máx" min="0" max="260"></div>
-      <div class="presets">${[[120, 126], [124, 130], [127, 140], [130, 140], [135, 150]].map(([a, z]) => `<button class="tag bp" data-a="${a}" data-z="${z}">${a}–${z}</button>`).join('')}</div>
-      <div${loose ? ' style="display:none"' : ''}><div class="lab">Fecha de lanzamiento</div>
-      <div class="tags tg-time">${TIME_OPTS.map(([v, n]) => `<button class="tag" data-v="${v}">${n}</button>`).join('')}</div></div>
-      <div class="lab">Tonalidad <small>opcional · Camelot</small></div>
-      <div class="tags tg-keys collapsed">${keys.map((k) => `<button class="tag" data-id="${esc(k.id)}"><small>${esc(k.cam)}</small>${esc(k.id)}</button>`).join('')}<button class="tag tmore" data-for="tg-keys">＋ Elegir tonalidades</button></div>
-      <div${isStart || loose ? ' style="display:none"' : ''}><div class="lab">Buscar por título</div>
-      <input class="txt srch-t" type="search" placeholder="Mín. 3 letras" autocomplete="off" autocapitalize="off">
-      <div class="tg"><div><b>Solo disponibles</b><small>Oculta los tracks que solo se pueden votar</small></div><button class="sw sw-av"></button></div></div>`;
-    b.innerHTML = `
-      ${isStart ? '<div class="note" style="margin-top:4px">Con estos filtros se abre la app, y son los que se usan en las secciones del menú.</div>' : `
-      <div class="sec">Al abrir la app</div>
-      <div class="lab">Sección</div>
-      <div class="tags tg-sec">${SECTIONS.map((x) => `<button class="tag" data-k="${x.key}">${esc(x.name)}</button>`).join('')}</div>
-      <button class="opt ostart" style="margin-top:6px">${i('sliders')}<span class="ol"><span>Filtros de inicio</span><em>${esc(describeFilters(defFilters))}</em></span><small>›</small></button>
-      <div class="tg"><div><b>Empezar siempre con estos filtros</b><small>Aunque entres desde un marcador, un enlace o soundeo.com</small></div><button class="sw" data-p="forceStart"></button></div>
-      <div class="tg"><div><b>Abrir la app automáticamente</b><small>Al entrar en Soundeo desde el móvil</small></div><button class="sw" data-p="autoOpen"></button></div>
-      <div class="lab">Vista al abrir</div>
-      <div class="seg2 sv"><button data-v="feed">Feed</button><button data-v="list">Lista</button></div>
-      ${atStart ? '' : '<button class="opt pri bmine" style="margin-top:6px">' + i('feed') + '<span>Ir ahora a la sección y filtros de inicio</span></button>'}
-      `}
-      ${filterBlock}
-      ${isStart ? '' : `
-      <div class="sec">Pantalla</div>
-      <div class="tg"><div><b>Diseño nuevo (en pruebas)</b><small>Pestañas abajo (Feed, Lista, Buscar, Chat, Ajustes) y la lista se elige arriba. Solo en vertical</small></div><button class="sw" data-p="ui2"></button></div>
-      ${prefs.ui3Unlocked ? '<div class="tg"><div><b>Diseño 2 (en pruebas)</b><small>Home, color coral, iconos nuevos y Ajustes en bloques. Solo lo ves tú hasta que lo saques para todos</small></div><button class="sw" data-p="ui3"></button></div>' : ''}
-      <div class="tg"><div><b>Esconder la barra de Safari</b><small>Desliza hacia arriba una vez y la barra se queda pequeña (en horizontal desaparece). Vuelve si la tocas</small></div><button class="sw" data-p="immersive"></button></div>
-      <div class="sec">Reproducción</div>
-      <div class="tg"><div><b>Pasar a la siguiente al acabar</b><small>Cuando termina la preview</small></div><button class="sw" data-p="autoNext"></button></div>
-      <div class="tg"><div><b>Precargar las siguientes canciones</b><small>Empiezan a sonar al instante y se puede saltar por ellas sin esperar. Gasta más datos</small></div><button class="sw" data-p="preload"></button></div>
-      <div class="tg"><div><b>Feed: solo lo que no he escuchado</b><small>En las secciones, oculta los tracks que ya han sonado</small></div><button class="sw" data-p="skipHeard"></button></div>
-      <div class="tg"><div><b>Sincronizar escuchadas con la web</b><small>Lo que Soundeo marca como escuchado cuenta aquí, y lo que escuchas aquí se marca en Soundeo</small></div><button class="sw" data-p="siteHeard"></button></div>
-      <div class="tg"><div><b>Confirmar antes de descargar</b><small>Para no gastar descargas sin querer</small></div><button class="sw" data-p="confirmDownload"></button></div>
-
-      <div class="sec">Más</div>
-      <button class="opt gomenu">${i('menu')}<span>Secciones de Soundeo</span></button>
-      <button class="opt goweb">${i('ext')}<span>Ver la web original</span></button>
-      ${loader() ? `<button class="opt oupd">${i('fwd')}<span>Buscar actualización</span><small>v${VERSION}</small></button>` : ''}
-      <button class="opt diag">${i('more')}<span>Diagnóstico (para Claude)</span></button>
-      <div class="note vnote">Soundeo Feed ${VERSION}${loader() ? ' · se actualiza sola' : ''}${acc ? ' · Premium: ' + esc(acc) : ''}</div>`}
-    `;
-    const vn = $('.vnote', b);
-    if (vn) versionTaps(vn);
-    const foot = $('.sf', s);
-    foot.style.display = canF ? '' : 'none';
-    if (canF) {
-      const paintTags = () => {
-        $$('.tg-genres .tag[data-id]', b).forEach((x) => x.classList.toggle('on', f.genres.includes(x.dataset.id)));
-        $('.gcount', b).textContent = f.genres.length ? f.genres.length + ' seleccionados' : 'todos';
-        $$('.tg-time .tag', b).forEach((x) => x.classList.toggle('on', x.dataset.v === String(f.time)));
-        $$('.tg-keys .tag[data-id]', b).forEach((x) => x.classList.toggle('on', f.keys.includes(x.dataset.id)));
-        $$('.presets .bp', b).forEach((x) => x.classList.toggle('on', +x.dataset.a === f.bpmMin && +x.dataset.z === f.bpmMax));
-        $('.sw-av', b).classList.toggle('on', String(f.available) !== '0');
-      };
-      $('.bmin', b).value = f.bpmMin != null ? f.bpmMin : '';
-      $('.bmax', b).value = f.bpmMax != null ? f.bpmMax : '';
-      $('.srch-t', b).value = f.search || '';
-      paintTags();
-      $$('.tg-genres .tag[data-id]', b).forEach((x) => x.addEventListener('click', () => {
-        const id = x.dataset.id;
-        f.genres = f.genres.includes(id) ? f.genres.filter((g) => g !== id) : f.genres.concat(id);
-        paintTags();
-      }));
-      $$('.tg-time .tag', b).forEach((x) => x.addEventListener('click', () => { f.time = x.dataset.v; paintTags(); }));
-      $$('.tg-keys .tag[data-id]', b).forEach((x) => x.addEventListener('click', () => {
-        const id = x.dataset.id;
-        f.keys = f.keys.includes(id) ? f.keys.filter((k) => k !== id) : f.keys.concat(id);
-        paintTags();
-      }));
-      $$('.presets .bp', b).forEach((x) => x.addEventListener('click', () => {
-        f.bpmMin = +x.dataset.a; f.bpmMax = +x.dataset.z;
-        $('.bmin', b).value = f.bpmMin; $('.bmax', b).value = f.bpmMax; paintTags();
-      }));
-      $('.bpmclear', b).addEventListener('click', (e) => { e.preventDefault(); f.bpmMin = f.bpmMax = null; $('.bmin', b).value = ''; $('.bmax', b).value = ''; paintTags(); });
-      $$('.tmore', b).forEach((x) => x.addEventListener('click', () => {
-        $('.' + x.dataset.for, b).classList.remove('collapsed');
-        x.remove();
-      }));
-      const readBpm = () => {
-        const a = parseInt($('.bmin', b).value, 10);
-        const z = parseInt($('.bmax', b).value, 10);
-        f.bpmMin = isFinite(a) ? a : null;
-        f.bpmMax = isFinite(z) ? z : null;
-        if (f.bpmMin != null && f.bpmMax != null && f.bpmMin > f.bpmMax) { const t = f.bpmMin; f.bpmMin = f.bpmMax; f.bpmMax = t; }
-        paintTags();
-      };
-      $('.bmin', b).addEventListener('change', readBpm);
-      $('.bmax', b).addEventListener('change', readBpm);
-      $('.sw-av', b).addEventListener('click', () => { f.available = String(f.available) === '0' ? '1' : '0'; paintTags(); });
-      const go = () => {
-        readBpm();
-        f.search = clean($('.srch-t', b).value);
-        if (f.search && f.search.length < 3) { toast('La búsqueda por título necesita 3 letras o más'); return; }
-        closeSheets();
-        refilter(f);
-      };
-      const saveStart = () => {
-        readBpm();
-        defFilters = Object.assign({}, DEFAULT_FILTERS, { genres: f.genres.slice(), bpmMin: f.bpmMin, bpmMax: f.bpmMax, time: f.time, keys: f.keys.slice(), trackType: f.trackType, search: '' });
-        LS.set('filters', defFilters);
-      };
-      if (isStart) {
-        foot.innerHTML = '<button class="btn bback">Volver</button><button class="btn pri bsavestart">Guardar</button>';
-        $('.bback', foot).addEventListener('click', () => openSettings());
-        $('.bsavestart', foot).addEventListener('click', () => {
-          saveStart();
-          openSettings();
-          toast('Guardado: la app se abrirá con estos filtros', 'Verlos ya', goStart);
-        });
-      } else {
-        foot.innerHTML = '<button class="btn bsave">Guardar como inicio</button><button class="btn pri bapply">Aplicar filtros</button>';
-        $('.bapply', foot).addEventListener('click', go);
-        $('.bsave', foot).addEventListener('click', () => { saveStart(); toast('Guardados como filtros de inicio'); go(); });
-      }
-    }
-    if (isStart) { $('.sb', s).scrollTop = 0; openSheet('s-settings'); return; }
-    const paintSec = () => $$('.tg-sec .tag', b).forEach((x) => x.classList.toggle('on', x.dataset.k === (prefs.startSection || 'avail')));
-    paintSec();
-    $$('.tg-sec .tag', b).forEach((x) => x.addEventListener('click', () => { prefs.startSection = x.dataset.k; savePrefs(); paintSec(); }));
-    const bm = $('.bmine', b);
-    if (bm) bm.addEventListener('click', goStart);
-    $('.ostart', b).addEventListener('click', () => openSettings('start'));
-    wireSwitches(b);
-    const paintSv = () => $$('.sv button', b).forEach((x) => x.classList.toggle('on', x.dataset.v === prefs.startView));
-    paintSv();
-    $$('.sv button', b).forEach((x) => x.addEventListener('click', () => { prefs.startView = x.dataset.v; savePrefs(); paintSv(); }));
-    $('.gomenu', b).addEventListener('click', openMenu);
-    $('.goweb', b).addEventListener('click', () => { closeSheets(); closeApp(); });
-    $('.diag', b).addEventListener('click', diagnostics);
-    const ou = $('.oupd', b);
-    if (ou) ou.addEventListener('click', () => { closeSheets(); checkUpdate(); });
-    openSheet('s-settings');
   }
 
   /* ───────────── diagnóstico ───────────── */
@@ -7997,7 +7610,7 @@
         return { logged: isLoggedIn(), looksOut: looksLoggedOut(), host: location.hostname, cookiesOn: navigator.cookieEnabled, storedKeys: keys, storedMin: age(born), reloadedMin: age(SS.get('relog', 0)), wantLogin: !!SS.get('wantLogin', 0) };
       })(),
       screen: {
-        imm: !!prefs.immersive, ui2: !!prefs.ui2, pg: pgStack.map((x) => x.id), on: imm.on, armed: imm.armed, y: Math.round(window.scrollY), ih: window.innerHeight, iw: window.innerWidth,
+        imm: !!prefs.immersive, pg: pgStack.map((x) => x.id), on: imm.on, armed: imm.armed, y: Math.round(window.scrollY), ih: window.innerHeight, iw: window.innerWidth,
         vv: window.visualViewport ? Math.round(window.visualViewport.height) : null, sh: screen.height, sw: screen.width, sab: immSab(),
         measured: imm.h ? { h: imm.h, w: imm.w, sab: imm.sab } : null, log: imm.log,
         // 2.1.2: lo apuntado de la barra, el teclado y el paso por las pantallas de Ajustes
@@ -8032,7 +7645,7 @@
         const ln = LS.get('lastNav', null);
         const fs = folSeen();
         const fc = folCache || LS.get('folCache', null);
-        return { on: ui3(), unlocked: !!prefs.ui3Unlocked, tabs: prefs.tabLayout, idleMin: la ? Math.round((Date.now() - la) / 60000) : null, nav: ln ? { min: Math.round((Date.now() - ln.t) / 60000), kind: ln.src && ln.src.kind, key: ln.src && ln.src.key, view: ln.view, tab: ln.tab } : null,
+        return { tabs: prefs.tabLayout, idleMin: la ? Math.round((Date.now() - la) / 60000) : null, nav: ln ? { min: Math.round((Date.now() - ln.t) / 60000), kind: ln.src && ln.src.kind, key: ln.src && ln.src.key, view: ln.view, tab: ln.tab } : null,
           folSeen: fs && Array.isArray(fs.ids) ? { n: fs.ids.length, min: Math.round((Date.now() - fs.t) / 60000) } : null, folCache: fc && Array.isArray(fc.tracks) ? { n: fc.tracks.length, min: Math.round((Date.now() - fc.t) / 60000), nuevas: folNewOf(fc.tracks, fs).length } : null, folNew: folNew.size, today: heardTodayN() };
       })(),
       // 2.3 · chat y Max: estado, sin llaves ni claves ni mensajes
@@ -8097,7 +7710,7 @@
     if (actionLabel) $('button', t).addEventListener('click', () => { t.remove(); fn && fn(); });
     // 2.2 · Diseño 2: un solo aviso a la vez (el nuevo sustituye al anterior); uno con botón (p. ej. «Recargar» con una
     // versión nueva) solo lo sustituye otro con botón
-    if (ui3()) $$('.toast', toastsEl).forEach((x) => { if (actionLabel || !$('button', x)) x.remove(); });
+    $$('.toast', toastsEl).forEach((x) => { if (actionLabel || !$('button', x)) x.remove(); });
     toastsEl.appendChild(t);
     while (toastsEl.children.length > 3) toastsEl.firstElementChild.remove();
     setTimeout(() => t.remove(), ms || (actionLabel ? 6000 : 2600));
@@ -8249,14 +7862,14 @@
     live.release = info.release;
     live.msg = info.msg;
     if (info.title && /^(artist|label|release|page)$/.test(live.kind)) live.title = info.title;
-    live.mode = live.kind === 'search' && ui3() ? 'all' : listModeFor(live.tracks);
+    live.mode = live.kind === 'search' ? 'all' : listModeFor(live.tracks);
     // 2.2 · Diseño 2: si se abre antes de una hora, se vuelve exactamente a donde se estaba (también al abrir desde el
     // icono, que no es «recargar»): la lista, la canción y la vista; y es la misma visita (las escuchadas siguen detrás)
     const navApp = recent('navApp');
     SS.del('navApp');
     // abrir la app: icono, marcador de la lista de inicio o de una dirección de la app (#sx=…), recarga. No un enlace a
     // otra página de Soundeo (un artista desde WhatsApp…) ni otra página de la lista
-    const boot3 = ui3() && !navApp && (resume || (pageNumber() === 1 && (sameAsStart() || !!hs.view)));
+    const boot3 = !navApp && (resume || (pageNumber() === 1 && (sameAsStart() || !!hs.view)));
     const ln3 = boot3 ? LS.get('lastNav', null) : null;
     const cont3 = !!(ln3 && ln3.src && ln3.src.url && !resume && !(recent('navOnce') && logged) &&
       Date.now() - LS.get('lastActive', 0) < HOUR && Date.now() - (ln3.t || 0) < HOUR);
@@ -8308,7 +7921,7 @@
       }
       // al recargar, la lista y la canción las devuelve lo guardado en la pestaña (2.1.9); la pestaña de abajo, `lastNav`
       if (boot3) ui3Boot(cont3 || (resume && ln3 && Date.now() - (ln3.t || 0) < HOUR) ? ln3 : null);
-      else if (ui3()) noteActive(true);
+      else noteActive(true);
       // red de seguridad: si Soundeo marca TODA la página como escuchada, preguntar una vez
       if (prefs.siteHeard && live.tracks.length >= 20 && live.tracks.every((t) => t.siteHeard) && !LS.get('siteHeardAsked', false)) {
         LS.set('siteHeardAsked', true);
@@ -8319,34 +7932,16 @@
           rebuild(deck[0]);
         }), 600);
       }
-      if (!LS.get('hint12', false)) {
-        LS.set('hint12', true);
-        LS.set('hintSwipe', true);
-        setTimeout(() => toast('Nuevo: ☰ secciones, 🔍 buscador, y toca el artista, el release o el sello para ver sus tracks', 'Vale', () => {}), 900);
-      }
-      if (!LS.get('hint13', false)) {
-        LS.set('hint13', true);
-        if (!prefs.immersive && TOUCH) setTimeout(() => toast('Nuevo: esconder la barra de Safari para ganar pantalla', 'Activar', () => {
-          prefs.immersive = true;
-          savePrefs();
-          LS.set('immHint', 0);
-          immApply();
-        }), 2400);
-      }
       if (SS.get('autoplay', 0)) {
         SS.del('autoplay');
         // iOS solo permite sonar tras un toque; si no deja, se queda en pausa
         if (deck[activeIdx]) load(deck[activeIdx], true);
       }
-      if (!LS.get('hint17', false)) {
-        LS.set('hint17', true);
-        setTimeout(() => toast('Nuevo: los botones Spotify y Apple Music, junto a la portada, buscan la canción en su app', 'Vale', () => {}), 4200);
-      }
       if (loggedOut) setTimeout(() => toast('Sin sesión de Soundeo en esta pestaña. ¿Es una pestaña privada?', 'Iniciar sesión', goLogin), 1200);
       // 2.3: chat (mirar Dropbox mientras la app está abierta) y Max (juntar con lo de Dropbox)
       chatTick();
       chatPendingJoin();
-      if (ui3() && maxTok()) maxSyncSoon(4000);
+      if (maxTok()) maxSyncSoon(4000);
     } else tellLogin();
   }
 
