@@ -6,7 +6,7 @@
   if (window.top !== window.self || window.__SX_FEED__) return;
   window.__SX_FEED__ = 'app';
 
-  const VERSION = '2.3.0';
+  const VERSION = '2.3.1';
 
   /* ───────────────────────── utilidades ───────────────────────── */
   const $ = (s, r = document) => r.querySelector(s);
@@ -1759,6 +1759,13 @@
   .root.ui3 .chtx{flex:1 1 auto;width:0;min-width:0;height:44px;box-sizing:border-box;padding:0 16px;border-radius:22px;border:0;outline:0;background:var(--s2);color:var(--fg);font:inherit;font-size:16px;}
   .root.ui3 .chsend{flex:none;display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:var(--acc);color:var(--accInk);}
   .root.ui3 .chsend i{width:20px;height:20px;}
+  /* 2.3.1: escribiendo, el campo sube arriba (como el del buscador) y los mensajes quedan entre él y el teclado */
+  .root.ui3 .chbar{position:relative;}
+  .root.ui3 .chfake{position:absolute;left:0;top:0;bottom:0;right:52px;border-radius:22px;background:transparent;}
+  .root.ui3 .pg.chtyping .chfake{display:none;}
+  .root.ui3 .pg.chtyping .pgh{order:-2;}
+  .root.ui3 .pg.chtyping .pgf{order:-1;border-top:0;border-bottom:1px solid var(--line);}
+  .root.ui3 .pg.chtyping{padding-bottom:var(--chkb, 0px) !important;}
   @media (orientation:portrait),(min-height:501px){
     .root.ui3 .rbtn.max{position:absolute;top:4px;left:-50px;width:40px;height:40px;}
     .root.ui3 .rbtn.max i{width:20px;height:20px;}
@@ -2511,7 +2518,7 @@
     };
     document.addEventListener('visibilitychange', back);
     window.addEventListener('pageshow', back);
-    try { if (window.visualViewport) window.visualViewport.addEventListener('resize', () => { immCheck(); kbSync(); }); } catch (e) {}
+    try { if (window.visualViewport) window.visualViewport.addEventListener('resize', () => { immCheck(); kbSync(); chatKbFit(); }); } catch (e) {}
     try {
       const ro = new ResizeObserver(immCheck);
       ro.observe(app);
@@ -5465,6 +5472,7 @@
   function pgRender(keep) {
     const top = pgStack[pgStack.length - 1];
     if (!top || !pgEl) return;
+    chatTypingOff();
     const body = $('.pgb', pgEl);
     const foot = $('.pgf', pgEl);
     const y = keep ? body.scrollTop : top.scroll || 0;
@@ -7197,7 +7205,7 @@
     }
     b.innerHTML = '<div class="chmsgs"></div>';
     chatBoxEvents($('.chmsgs', b), id);
-    foot.innerHTML = `<div class="chbar"><input class="chtx" type="text" maxlength="1000" enterkeyhint="send" autocomplete="off" placeholder="Mensaje"><button class="chsend" aria-label="Enviar">${i('send')}</button></div>`;
+    foot.innerHTML = `<div class="chbar"><input class="chtx" type="text" maxlength="1000" enterkeyhint="send" autocomplete="off" placeholder="Mensaje"><button class="chfake" aria-label="Escribir"></button><button class="chsend" aria-label="Enviar">${i('send')}</button></div>`;
     const inp = $('.chtx', foot);
     const send = () => {
       const v = inp.value.trim();
@@ -7206,11 +7214,45 @@
       chatSend(c, { text: v.slice(0, 1000) });
     };
     $('.chsend', foot).addEventListener('click', send);
+    $('.chsend', foot).addEventListener('mousedown', (e) => e.preventDefault()); // (enviar no cierra el teclado)
     inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); send(); } });
+    // 2.3.1 — Con el campo abajo, al abrir el teclado Safari desplaza la página entera para enseñarlo y, en pantalla
+    // completa, al cerrarlo la app se quedaba descolocada. En el buscador no pasa porque su campo está arriba. Así que el
+    // campo de abajo es solo la entrada: al tocarlo, sube arriba (como el del buscador) y entonces se abre el teclado;
+    // al cerrar el teclado vuelve abajo.
+    $('.chfake', foot).addEventListener('click', () => {
+      pgEl.classList.add('chtyping');
+      try { inp.focus(); } catch (e) {}
+      chatKbFit();
+      [250, 600].forEach((ms) => setTimeout(chatKbFit, ms));
+      setTimeout(() => { if (shadow.activeElement !== inp && pgEl.classList.contains('chtyping')) chatTypingOff(); }, 900); // (si no llegó a abrirse el teclado)
+    });
+    inp.addEventListener('focusout', () => setTimeout(() => {
+      if (shadow.activeElement === inp || !pgEl.classList.contains('chtyping')) return;
+      chatTypingOff();
+      chatScrollEnd();
+    }, 150));
     chatPaintMsgs(id, true);
     chatMarkSeen(id);
     chatNow(id);
     return c.name;
+  }
+  // Escribiendo: los mensajes terminan donde empieza el teclado (lo que Safari deja ver), con lo último a la vista
+  const chatScrollEnd = () => { const b = pgEl && $('.pgb', pgEl); if (b) b.scrollTop = b.scrollHeight; };
+  function chatKbFit() {
+    if (!pgEl || !pgEl.classList.contains('chtyping')) return;
+    let kb = 0;
+    try {
+      const vv = window.visualViewport;
+      if (vv) kb = Math.max(0, Math.round(pgEl.getBoundingClientRect().bottom - vv.offsetTop - vv.height));
+    } catch (e) { kb = 0; }
+    pgEl.style.setProperty('--chkb', kb + 'px');
+    chatScrollEnd();
+  }
+  function chatTypingOff() {
+    if (!pgEl) return;
+    pgEl.classList.remove('chtyping');
+    pgEl.style.removeProperty('--chkb');
   }
   function chatPaintMsgs(id, first) {
     if (!pgEl) return;
