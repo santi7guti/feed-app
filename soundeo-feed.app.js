@@ -6,7 +6,7 @@
   if (window.top !== window.self || window.__SX_FEED__) return;
   window.__SX_FEED__ = 'app';
 
-  const VERSION = '2.4.0';
+  const VERSION = '2.5.0';
 
   /* ───────────────────────── utilidades ───────────────────────── */
   const $ = (s, r = document) => r.querySelector(s);
@@ -879,6 +879,7 @@
     right: '<svg viewBox="0 0 24 24"><path d="m9.5 6.5 5.5 5.5-5.5 5.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     // 2.3 · Max (corona) y enviar a un chat
     crown: '<svg viewBox="0 0 24 24"><path d="M4.2 17.2 3 8.4l4.9 3.7L12 4.8l4.1 7.3L21 8.4l-1.2 8.8z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M5.2 20.2h13.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
+    lock: '<svg viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="9.5" rx="2.4" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><path d="M12 14.4v2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>',
     crownOn: '<svg viewBox="0 0 24 24"><path d="M4.2 17.2 3 8.4l4.9 3.7L12 4.8l4.1 7.3L21 8.4l-1.2 8.8z" fill="currentColor" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M5.2 20.2h13.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
     send: '<svg viewBox="0 0 24 24"><path d="M20.5 3.5 10 14M20.5 3.5 14 20.5l-4-6.5-6.5-4z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   };
@@ -1731,6 +1732,29 @@
   .root.ui3 .chown .chrow{margin-bottom:6px;}
   .root.ui3 .chset{margin-top:22px;}
   .root.ui3 .chform{display:flex;flex-direction:column;gap:10px;padding-top:6px;}
+  /* 2.5 · la pantalla que tapa la app sin invitación o sin la clave del candado (por encima de pestañas y mini; por
+     debajo de las hojas y los avisos) */
+  .gate{position:absolute;inset:0;z-index:48;background:var(--bg);display:none;flex-direction:column;}
+  .root.gated .gate{display:flex;}
+  .gth{flex:none;display:flex;align-items:center;gap:8px;min-height:calc(var(--st) + 56px);padding:calc(var(--st) + 8px) calc(var(--sr) + 12px) 8px calc(var(--sl) + 16px);}
+  .gth h2{flex:1;min-width:0;margin:0;font-size:22px;font-weight:800;letter-spacing:-.01em;}
+  .gtb{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:0 calc(var(--sr) + 16px) 22px calc(var(--sl) + 16px);}
+  .gtf{flex:none;display:flex;gap:9px;padding:10px calc(var(--sr) + 16px) calc(var(--sb0) + 10px) calc(var(--sl) + 16px);border-top:1px solid var(--line);}
+  .gtf:empty{display:none;}
+  .gtf .btn{flex:1;height:50px;border-radius:16px;}
+  .gtw{display:flex;flex-direction:column;align-items:center;gap:8px;padding:6px 6px 2px;text-align:center;}
+  .gti{display:grid;place-items:center;width:56px;height:56px;border-radius:18px;background:var(--accSoft);color:var(--acc);}
+  .gti svg{width:28px;height:28px;}
+  .gtw h3{margin:4px 0 0;font-size:22px;font-weight:800;letter-spacing:-.02em;}
+  .gtw p{margin:0 0 4px;max-width:320px;font-size:15px;line-height:1.45;color:var(--mut);}
+  .gtl{display:flex;flex-direction:column;align-items:center;gap:0;margin-top:10px;}
+  .gtl .chsm{min-height:42px;padding:0 14px;font-size:14px;font-weight:600;color:var(--mut);text-decoration:underline;text-underline-offset:3px;}
+  .root.ui3 .lkcur{display:flex;align-items:center;gap:10px;margin:2px 2px 8px;font-size:15px;color:var(--mut);}
+  .root.ui3 .lkcur b{color:var(--fg);font-family:ui-monospace,Menlo,monospace;word-break:break-all;}
+  .root.ui3 .lkcur .btn{height:34px;padding:0 12px;font-size:13.5px;border-radius:10px;}
+  .root.ui3 .lkrow{display:flex;gap:9px;align-items:center;}
+  .root.ui3 .lkrow .chin1{flex:1;}
+  .root.ui3 .lkrow .btn{flex:none;}
   .root.ui3 .chlab{margin:10px 4px 0;font-size:12px;font-weight:800;letter-spacing:.07em;color:var(--mut);}
   .root.ui3 .chin1{display:block;width:100%;box-sizing:border-box;padding:13px 14px;border-radius:14px;border:0;outline:0;background:var(--s2);color:var(--fg);font:inherit;font-size:16px;}
   .root.ui3 textarea.chin1{resize:none;font-family:ui-monospace,Menlo,monospace;font-size:14px;line-height:1.35;word-break:break-all;}
@@ -1814,7 +1838,8 @@
   let wantPlay = false;
   let view = 'feed';
   let isOpen = false;
-  let host, root, app, feedEl, listEl, ctrlEl, miniEl, toastsEl, shadeEl, ctxEl, srchEl, pgEl;
+  let host, root, app, feedEl, listEl, ctrlEl, miniEl, toastsEl, shadeEl, ctxEl, srchEl, pgEl, gateEl;
+  let gateMode = ''; // 2.5: por qué la app está tapada ('' = no lo está; 'invite', 'dead' o 'lock')
   // 2.1 (diseño nuevo): capas de la pantalla de Ajustes, la última búsqueda y el paso atrás pedido con ‹
   let pgStack = []; // [{ id, arg }]; la primera capa no ocupa historial (es una pestaña), las demás sí
   let fdraft = null; // filtros que se están tocando en Ajustes: { mode: 'start' | 'cur', f, src }
@@ -1938,6 +1963,7 @@
             <div class="pgb"></div>
             <div class="pgf"></div>
           </div>
+          <div class="gate"></div>
           <div class="toasts"></div>
           <div class="sap"></div>
           <div class="psv"></div><div class="plv"></div>
@@ -1957,6 +1983,7 @@
     ctxEl = $('.ctx', sr);
     srchEl = $('.srch', sr);
     pgEl = $('.pg', sr);
+    gateEl = $('.gate', sr);
 
     // eventos fijos
     $$('.seg button', sr).forEach((b) => b.addEventListener('click', () => setView(b.dataset.v)));
@@ -2081,6 +2108,11 @@
       }
       if (d < stack.length - 1) popTo(d);
     });
+    // 2.5: sin invitación o sin la clave del candado, la app sale tapada desde el principio; el candado se vuelve a leer
+    // al volver a Safari (como mucho cada 20 s) y cada 3 min con la app abierta
+    gatePaint();
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) { advBack(); if (isOpen) lockSync(20000); } });
+    setInterval(() => { if (isOpen && !document.hidden) lockSync(); }, 30000);
   }
 
   /* ───────────── abrir / cerrar / vistas ───────────── */
@@ -4567,7 +4599,7 @@
     });
   }
   function load(t, play) {
-    if (!t) return;
+    if (!t || gateMode) return; // 2.5: con la app tapada no se carga ni suena nada
     let swapped = null;
     let changed = false;
     if (!current || current.id !== t.id) {
@@ -4612,6 +4644,8 @@
       pl.t0 = changed ? performance.now() : 0;
       const a = audio;
       const p = a.play();
+      // 2.5: el registro del paso a la siguiente apunta si el iPhone ha dejado sonar
+      if (p && p.then && advCur && advCur.p == null && changed) { const e = advCur; e.p = '…'; p.then(() => { e.p = 'ok'; }, (er) => { e.p = (er && er.name) || 'error'; }); }
       if (p && p.catch) p.catch((err) => {
         if (!err || err.name !== 'NotAllowedError' || a !== audio) return;
         if (swapped && current && current.id === t.id) {
@@ -4736,7 +4770,10 @@
   // los eventos solo cuentan si vienen del elemento que está sonando (los demás están precargando)
   const onAudio = (ev, fn) => players.forEach((a) => a.addEventListener(ev, (e) => { if (a === audio) fn(e); }));
   onAudio('play', paintPlayer);
+  // 2.5: con la app tapada no suena nada, lo intente quien lo intente (cualquiera de los reproductores)
+  players.forEach((a) => a.addEventListener('play', () => { if (gateMode) { wantPlay = false; try { a.pause(); } catch (e) {} } }));
   onAudio('playing', () => {
+    if (advCur && current && current.id !== advCur.id0) { advCur.ms = Date.now() - advCur.t; advCur.hidP = document.hidden ? 1 : 0; advCur = null; }
     app && app.classList.remove('spin');
     paintPlayer();
     if (current) saveLastPlay(current); // 2.2: «Sigue escuchando» = lo que ha sonado de verdad
@@ -4750,7 +4787,7 @@
     }
     if (performance.now() - aheadAt > 1500) { clearTimeout(aheadT); aheadT = setTimeout(preloadAhead, 250); }
   });
-  onAudio('waiting', () => app && app.classList.add('spin'));
+  onAudio('waiting', () => { if (advCur) advCur.w = (advCur.w || 0) + 1; if (app) app.classList.add('spin'); });
   onAudio('canplay', () => app && app.classList.remove('spin'));
   onAudio('pause', paintPlayer);
   onAudio('loadedmetadata', paintProgress);
@@ -4772,20 +4809,41 @@
     if (current && !audio.paused && audio.currentTime >= HEARD_AFTER) { if (!heard.has(current.id)) markHeard(current.id); keepNote(current.id); noteActive(); }
     if (wantPlay && now - aheadAt > 2500) preloadAhead();
   });
-  onAudio('ended', () => {
-    paintPlayer();
-    if (!prefs.autoNext) { wantPlay = false; return; }
-    if (queueOn()) { if (!stepQueue(1, true, true)) wantPlay = false; return; }
+  // Al acabar una canción, la siguiente (dice cómo ha ido, para el registro de abajo)
+  function endedNext() {
+    if (!prefs.autoNext) { wantPlay = false; return 'off'; }
+    if (queueOn()) { if (!stepQueue(1, true, true)) { wantPlay = false; return 'cola:fin'; } return 'cola'; }
     if (view === 'list' && current && listOrder.includes(current.id)) {
       const k = listOrder.indexOf(current.id) + 1;
-      if (k < listOrder.length) playListTrack(listOrder[k], true);
-      return;
+      if (k < listOrder.length) { playListTrack(listOrder[k], true); return 'lista'; }
+      return 'lista:fin';
     }
     const idx = current && deckPos.has(current.id) ? deckPos.get(current.id) : activeIdx;
-    if (idx + 1 < deck.length) goTo(idx + 1, { play: true });
-    else if (view === 'feed') goTo(deck.length);
+    if (idx + 1 < deck.length) { goTo(idx + 1, { play: true }); return 'feed'; }
+    if (view === 'feed') goTo(deck.length);
+    return 'feed:fin';
+  }
+  // 2.5 · registro del paso a la siguiente canción (a un amigo de Tiger, con la pantalla bloqueada, al acabar una no
+  // empezaba la siguiente): si estaba bloqueada, por dónde se siguió, cómo se cargó (precargada o de cero), si el iPhone
+  // dejó sonar (o el error), cuánto tardó en sonar y, si no llegó a sonar, cuándo se volvió a Safari. Las 15 últimas.
+  const advLog = [];
+  let advCur = null; // el paso que aún no ha sonado
+  function advBack() {
+    if (advCur && advCur.ms == null && advCur.back == null) advCur.back = Date.now() - advCur.t;
+  }
+  onAudio('ended', () => {
+    paintPlayer();
+    const e = { t: Date.now(), hid: document.hidden ? 1 : 0, id0: current ? current.id : null };
+    if (gateMode) e.gate = gateMode;
+    advCur = e;
+    e.how = endedNext();
+    e.nx = current && current.id !== e.id0 ? 1 : 0;
+    if (e.nx) { e.mode = pl.mode; if (!audio.getAttribute('src')) e.nosrc = 1; } else advCur = null;
+    advLog.push(e);
+    if (advLog.length > 15) advLog.shift();
   });
   onAudio('error', () => {
+    if (advCur) advCur.err = audio.error ? audio.error.code : 1;
     if (!current || !audio.getAttribute('src')) return;
     // 2.3: canción guardada (Max, chat): su audio puede ser de otra cuenta o viejo; se pide otro una vez
     if (current._st && !current._fresh) { stFresh(current); return; }
@@ -4815,10 +4873,10 @@
     if (!('mediaSession' in navigator)) return;
     const ms = navigator.mediaSession;
     const h = (a, f) => { try { ms.setActionHandler(a, f); } catch (e) {} };
-    h('play', () => { wantPlay = true; audio.play().catch(() => {}); });
+    h('play', () => { if (gateMode) return; wantPlay = true; audio.play().catch(() => {}); });
     h('pause', () => { wantPlay = false; audio.pause(); });
-    h('nexttrack', () => step(1, false));
-    h('previoustrack', () => prevTap(false));
+    h('nexttrack', () => { if (!gateMode) step(1, false); });
+    h('previoustrack', () => { if (!gateMode) prevTap(false); });
     h('seekbackward', () => seekBy(-skipBack()));
     h('seekforward', () => seekBy(skipFwd()));
     h('seekto', (d) => { if (d && d.seekTime != null) seekTo(d.seekTime); });
@@ -5847,6 +5905,11 @@
       [{ cls: 'r-play', icon: 'play', label: 'Reproducción', val: 'Saltos −' + skipBack() + ' / +' + skipFwd() + ' s · precarga ' + (prefs.preload ? 'activada' : 'apagada'), fn: () => pgOpen('play') }, 140],
       [{ cls: 'r-look', icon: 'palette', label: 'Apariencia', val: 'Pestañas: ' + (tabsB() ? 'Lista' : 'Ajustes') + ' · tono ' + keyFmtName() + ' · lista ' + (prefs.dense ? 'compacta' : 'cómoda'), fn: () => pgOpen('look') }, 25],
     ]);
+    // 2.5: el candado, solo en el móvil del dueño (el que tiene Dropbox conectado)
+    if (dbxOwn()) {
+      const L = lockGet();
+      grp3(b, 'Amigos', [[{ cls: 'r-lock', icon: 'lock', label: 'Candado', val: L && L.on ? 'Encendido: pide la clave a los demás' : 'Apagado', fn: () => pgOpen('lock') }, 350]]);
+    }
     grp3(b, 'App', [
       [{ cls: 'r-diag', icon: 'bug', label: 'Diagnóstico', val: 'Para Claude', go: false, fn: diagnostics }, 330],
       loader() ? [{ cls: 'r-upd', icon: 'refresh', label: 'Buscar actualización', val: 'Versión ' + VERSION, go: false, fn: checkUpdate }, 190] : null,
@@ -6143,6 +6206,7 @@
     }));
     LS.del('dbxPkce');
     dbxAt.set(j.refresh_token, { tok: j.access_token, exp: Date.now() + (j.expires_in || 14400) * 1000, p: null });
+    gatePaint(); // 2.5: con Dropbox propio, la app no se tapa nunca
     return j.refresh_token;
   }
   function dbxToken(r, force) {
@@ -6455,6 +6519,225 @@
     maxSyncSoon(200);
   }
 
+  /* ───────────── 2.5 · candado: solo con invitación, y una clave que pone el dueño ───────────── */
+  // Decidido por Tiger (30 nov): la app solo funciona a quien tiene Dropbox conectado (el dueño) o la llave de alguna
+  // conversación del chat (la invitación); sin ninguna, pide «Unirme con una clave». Y el dueño puede encender en sus
+  // Ajustes un candado: una clave que la app pide a todos los demás (una vez en cada móvil; si la cambia, otra vez).
+  // Vive en `/candado.json` de la carpeta del chat, `{v, on, salt, h, name, at}`: la huella (SHA-256 de la sal y la
+  // clave), nunca la clave. Los demás lo leen con la llave de su conversación al abrir, al volver a Safari y cada 3 min;
+  // sin conexión vale lo último que se supo. No es infranqueable (el código corre en su móvil y la llave del chat abre la
+  // carpeta entera): es entre amigos. Al bloquear no se borra nada del móvil.
+  const NO_GATE = false; // (las pruebas de siempre lo cambian en test/lib.js; en los móviles es siempre false)
+  const LOCK_EVERY = 3 * 60000;
+  const lockSt = { reads: 0, fails: 0, err: '', at: 0, busy: false, wrote: 0, own: 0 };
+  const lockNorm = (k) => String(k || '').normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase();
+  async function lockHash(salt, key) {
+    const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(salt) + ':' + lockNorm(key)));
+    return Array.from(new Uint8Array(d), (x) => x.toString(16).padStart(2, '0')).join('');
+  }
+  const lockGet = () => { const o = LS.get('lock', null); return o && typeof o === 'object' ? o : null; };
+  const lockOkFile = (o) => !!o && typeof o === 'object' && typeof o.on === 'boolean' &&
+    (!o.h || (/^[0-9a-f]{64}$/.test(String(o.h)) && typeof o.salt === 'string' && o.salt.length >= 8 && o.salt.length <= 64)) && !(o.on && !o.h);
+  const lockKeep = (o) => LS.set('lock', o ? { on: !!o.on, salt: o.h ? String(o.salt) : '', h: o.h ? String(o.h) : '', name: clean(o.name || '').slice(0, 40), at: Date.now() } : { on: false, salt: '', h: '', name: '', at: Date.now() });
+  // la llave con la que este móvil lee el candado: la de alguna conversación que siga valiendo
+  const lockTok = () => (chatConvs().find((c) => c.r && !c.dead) || {}).r || '';
+  // Por qué no deja entrar: '' (entra), 'invite' (sin invitación), 'dead' (su invitación ya no vale) o 'lock' (falta la clave)
+  function gateWhy() {
+    if (NO_GATE || dbxOwn()) return '';
+    const convs = chatConvs();
+    if (!convs.some((c) => !c.dead)) return convs.length ? 'dead' : 'invite';
+    const L = lockGet();
+    if (L && L.on && L.h && LS.get('lockOk', '') !== L.h) return 'lock';
+    return '';
+  }
+  // Leer el candado (los demás, no el dueño). `minMs`: no antes de tanto desde la última lectura.
+  async function lockSync(minMs) {
+    if (NO_GATE || dbxOwn() || lockSt.busy) return;
+    const r = lockTok();
+    if (!r) { gatePaint(); return; }
+    if (Date.now() - lockSt.at < (minMs == null ? LOCK_EVERY : minMs)) return;
+    lockSt.busy = true;
+    lockSt.at = Date.now();
+    try {
+      const txt = await dbxGet(r, '/candado.json');
+      let o = null;
+      if (txt) { try { o = JSON.parse(txt); } catch (e) { o = undefined; } }
+      if (o === undefined || (o && !lockOkFile(o))) throw new Error('candado.json no se entiende');
+      lockKeep(o);
+      lockSt.reads++;
+      lockSt.err = '';
+    } catch (e) {
+      lockSt.fails++;
+      lockSt.err = dbxErr('candado', e);
+      // la llave ya no vale (el dueño desconectó la app en Dropbox): esas conversaciones quedan muertas
+      if (e.revoked) chatConvs().forEach((c) => { if (c.r === r) chatPatch(c.id, { dead: true }); });
+    } finally {
+      lockSt.busy = false;
+    }
+    gatePaint();
+  }
+  // El dueño: lo que hay en su Dropbox (para enseñarlo en Ajustes) y escribirlo.
+  async function lockOwnLoad() {
+    const r = dbxOwn();
+    if (!r) return lockGet();
+    const txt = await dbxGet(r, '/candado.json');
+    let o = null;
+    try { o = txt ? JSON.parse(txt) : null; } catch (e) { o = undefined; }
+    if (!txt) lockKeep(null);
+    else if (lockOkFile(o)) lockKeep(o);
+    lockSt.own++;
+    return lockGet();
+  }
+  async function lockWrite(on, key) {
+    const r = dbxOwn();
+    if (!r) throw new Error('Conecta Dropbox en este móvil');
+    const L = lockGet() || {};
+    let salt = L.salt || '';
+    let h = L.h || '';
+    if (key != null) { salt = rnd(16); h = await lockHash(salt, key); }
+    if (on && !h) throw new Error('Pon primero una clave');
+    const me = chatMe(false);
+    const o = { v: 1, on: !!on, salt: h ? salt : '', h, name: (me && me.name) || '', at: Date.now() };
+    await dbxPut(r, '/candado.json', JSON.stringify(o), 'overwrite');
+    lockKeep(o);
+    if (h) LS.set('lockOk', h); // (si un día olvidas Dropbox en este móvil, no te bloqueas a ti mismo)
+    if (key != null) LS.set('lockMine', String(key).trim());
+    lockSt.wrote++;
+    return o;
+  }
+
+  // Ajustes → Candado (solo en el móvil del dueño)
+  function lockPage(b) {
+    let loading = true;
+    let loadErr = '';
+    const paint = () => {
+      const L = lockGet() || {};
+      const mine = LS.get('lockMine', '');
+      const has = !!L.h;
+      const known = has && mine && L.h === LS.get('lockOk', '');
+      b.innerHTML = `
+        <div class="note pgsub">Encendido, la app pide esta clave a todos los demás: una vez en cada móvil, y otra vez si la cambias. A ti no te la pide.</div>
+        <div class="tg"><div><b>Pedir clave</b><small>Sin ella, la app no les funciona</small></div><button class="sw lksw${L.on ? ' on' : ''}" aria-label="Pedir clave"></button></div>
+        <div class="sec">Clave</div>
+        <div class="lkcur">${known ? 'Ahora: <b>' + esc(mine) + '</b><button class="btn lkcopy">Copiar</button>' : has ? 'Hay una clave puesta, pero no está guardada en este móvil. Para verla, pon una nueva.' : 'Sin clave todavía.'}</div>
+        <div class="lkrow"><input class="chin1 lkin" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="${has ? 'Nueva clave' : 'Clave'} (mín. 4)"><button class="btn pri lkset">${has ? 'Cambiar' : 'Guardar'}</button></div>
+        <div class="cherr lkerr"></div>
+        <div class="note">Para echar a alguien: cambia la clave y mándasela solo a quien quieras que siga. No es instantáneo: lo notan al abrir Soundeo o en unos minutos. El chat le sigue funcionando por debajo; para cortárselo, en la web de Dropbox desconecta «Soundeo Feed Chat» y vuelve a invitar a los demás.</div>
+        <div class="note lkst">${loading ? 'Leyendo tu Dropbox…' : loadErr ? 'No se ha podido leer tu Dropbox: ' + esc(loadErr) : 'Guardado en tu Dropbox (candado.json, sin la clave).'}</div>`;
+      const err = $('.lkerr', b);
+      const sw = $('.lksw', b);
+      sw.addEventListener('click', () => {
+        const want = !L.on;
+        if (want && !L.h) { err.textContent = 'Pon primero una clave.'; return; }
+        sw.disabled = true;
+        lockWrite(want).then(() => { toast(want ? 'Candado encendido' : 'Candado apagado'); paint(); }, (e) => { sw.disabled = false; err.textContent = 'No se ha podido guardar: ' + dbxErr('candado', e); });
+      });
+      const inp = $('.lkin', b);
+      const set = $('.lkset', b);
+      const save = () => {
+        const v = inp.value;
+        if (lockNorm(v).length < 4) { err.textContent = 'Mínimo 4 letras o números.'; return; }
+        set.disabled = true;
+        lockWrite(!!L.on, v).then(() => { try { inp.blur(); } catch (e) {} toast(L.on ? 'Clave cambiada: mándasela a quien quieras que siga' : 'Clave guardada'); paint(); }, (e) => { set.disabled = false; err.textContent = 'No se ha podido guardar: ' + dbxErr('candado', e); });
+      };
+      set.addEventListener('click', save);
+      inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); save(); } });
+      const cp = $('.lkcopy', b);
+      if (cp) cp.addEventListener('click', () => copyText(mine));
+    };
+    paint();
+    lockOwnLoad().then(() => { loading = false; }, (e) => { loading = false; loadErr = dbxErr('candado', e); }).then(() => {
+      const inp = $('.lkin', b);
+      if (b.isConnected && inp && !inp.value && shadow.activeElement !== inp) paint();
+    });
+    return 'Candado';
+  }
+
+  // La pantalla que tapa la app. Encima de pestañas y mini; debajo de las hojas (¿Eres tú?) y los avisos.
+  let gateSub = ''; // 'dbx': conectando Dropbox desde la pantalla (el dueño, tras perder lo guardado)
+  let gateKey = ''; // la clave del enlace de invitación, para ponerla en el campo
+  function gatePaint(force) {
+    if (!root || !gateEl) return;
+    const was = gateMode;
+    const why = gateWhy();
+    gateMode = why;
+    root.classList.toggle('gated', !!why);
+    if (!why) {
+      gateSub = '';
+      if (was) { gateEl.innerHTML = ''; paintPlayer(); }
+      return;
+    }
+    if (!was) {
+      // al taparse, nada suena ni se queda abierto encima
+      wantPlay = false;
+      try { audio.pause(); } catch (e) {}
+      try { if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'paused'; } catch (e) {}
+      closeSheets();
+    }
+    if (was === why && !force) return; // (no se repinta: se perdería lo escrito)
+    gateRender();
+  }
+  function gateRender() {
+    if (!gateEl) return;
+    const L = lockGet() || {};
+    const sub = gateSub === 'dbx';
+    const title = sub ? 'Conectar Dropbox' : 'Soundeo Feed';
+    gateEl.innerHTML = `<div class="gth">${sub ? `<button class="ibtn gtback" aria-label="Atrás">${i('chev')}</button>` : ''}<h2>${title}</h2></div><div class="gtb"></div><div class="gtf"></div>`;
+    const b = $('.gtb', gateEl);
+    const f = $('.gtf', gateEl);
+    if (sub) {
+      $('.gtback', gateEl).addEventListener('click', () => { gateSub = ''; gateRender(); });
+      chatDbxPage(b, f, { onDone: () => { gateSub = ''; toast('Dropbox conectado'); gatePaint(true); } });
+      return;
+    }
+    if (gateMode === 'lock') {
+      const who = L.name ? 'Pídesela a ' + esc(L.name) : 'Pídesela a quien te invitó al chat';
+      b.innerHTML = `<div class="gtw"><div class="gti">${i('lock')}</div><h3>Hace falta una clave</h3>
+        <p>${who} y escríbela aquí. En este móvil solo se pide una vez.</p></div>
+        <div class="chform"><input class="chin1 gkey" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="Clave"><div class="cherr"></div></div>`;
+      const go = el('<button class="btn pri gok">Entrar</button>');
+      const inp = $('.gkey', b);
+      const err = $('.cherr', b);
+      const tryKey = async () => {
+        const v = inp.value;
+        if (!lockNorm(v)) { err.textContent = 'Escribe la clave.'; return; }
+        go.disabled = true;
+        go.textContent = 'Comprobando…';
+        const check = async () => { const C = lockGet() || {}; return !!C.h && (await lockHash(C.salt, v)) === C.h ? C.h : ''; };
+        let h = await check().catch(() => '');
+        if (!h) { await lockSync(0); h = await check().catch(() => ''); } // (por si la ha cambiado hace poco)
+        go.disabled = false;
+        go.textContent = 'Entrar';
+        if (!gateMode) return; // (mientras tanto se ha quitado el candado)
+        if (!h) { err.textContent = 'Esa clave no es.'; return; }
+        LS.set('lockOk', h);
+        try { inp.blur(); } catch (e) {}
+        gatePaint();
+        toast('Clave correcta');
+      };
+      go.addEventListener('click', tryKey);
+      inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); tryKey(); } });
+      f.appendChild(go);
+    } else {
+      const dead = gateMode === 'dead';
+      b.innerHTML = `<div class="gtw"><div class="gti">${i('users')}</div><h3>${dead ? 'Tu invitación ya no vale' : 'Solo con invitación'}</h3>
+        <p>${dead ? 'Pide a un amigo del chat que te invite otra vez: toca el enlace que te mande o pega aquí la clave.' : 'Pide a un amigo que ya esté en el chat que te invite: toca el enlace que te mande o pega aquí la clave.'}</p></div><div class="gtj"></div>`;
+      chatJoinPage($('.gtj', b), f, {
+        key: gateKey,
+        onDone: async (c) => {
+          gateKey = '';
+          await lockSync(0); // (con la invitación ya puede leer el candado: si está puesto, pasa a pedir la clave)
+          gatePaint();
+          if (!gateMode) { pgOpen('chat', null, { root: true }); pgOpen('chat-conv', c.id); }
+        },
+      });
+    }
+    const links = el('<div class="gtl"><button class="chsm gweb">Ver la web de Soundeo</button><button class="chsm gown">¿Creaste tú el chat? Conectar Dropbox</button></div>');
+    $('.gweb', links).addEventListener('click', () => closeApp());
+    $('.gown', links).addEventListener('click', () => { gateSub = 'dbx'; gateRender(); });
+    b.appendChild(links);
+  }
+
   /* ───────────── 2.3 · chat ───────────── */
   // Conversaciones en la carpeta de la app: `/c/<id>/info.json` (nombre), `/c/<id>/p/<persona>.json` (su nombre) y un
   // archivo por mensaje, `/c/<id>/m/<clave>.json`, que nunca se pisa (se sube con `add`). La clave de un mensaje empieza
@@ -6673,7 +6956,7 @@
       chatSt.errs++;
       chatSt.err = dbxErr('chat', e);
       if (notFound(e)) chatPatch(c.id, { gone: true });
-      else if (e.revoked) chatPatch(c.id, { dead: true });
+      else if (e.revoked) { chatPatch(c.id, { dead: true }); gatePaint(); }
       else if (e.retry) chatSt.next[c.id] = Date.now() + e.retry * 1000;
     } finally {
       chatSt.busy.delete(c.id);
@@ -6809,6 +7092,7 @@
     LS.set('chatSeen', s);
     chatOwnList = null;
     paintChatBadge();
+    gatePaint(); // 2.5: sin ninguna conversación (y sin Dropbox propio), la app pide una invitación
   }
   // Conversaciones de la carpeta que no están en este móvil (solo con Dropbox conectado): para volver a entrar
   let chatOwnList = null;
@@ -6922,6 +7206,8 @@
     if (!j || !j.c) return;
     SS.del('join');
     if (Date.now() - (j.t || 0) > 30 * 60000) return;
+    // 2.5: sin invitación (o con la de antes ya sin valer), la clave va al campo de la pantalla que tapa la app
+    if (gateMode === 'invite' || gateMode === 'dead') { gateKey = j.c; gateSub = ''; gateRender(); return; }
     setTimeout(() => { closeSheets(); closeSearch(); pgOpen('chat', null, { root: true }); pgOpen('chat-join', { key: j.c }); }, 300);
   }
 
@@ -7012,7 +7298,7 @@
             // (se apuntan las conversaciones de tu carpeta: si vuelves a conectar la misma cuenta, pasan a la llave nueva)
             const a = dbxRaw();
             if (a) chatSaveConvs(chatConvs().map((c) => (c.r === a.r ? Object.assign(c, { mine: a.acc || '1' }) : c)));
-            LS.del('dbx'); chatOwnList = null; toast('Dropbox olvidado en este móvil'); pgRender(true);
+            LS.del('dbx'); chatOwnList = null; toast('Dropbox olvidado en este móvil'); pgRender(true); gatePaint();
           } },
         ]);
       });
@@ -7031,6 +7317,7 @@
       go.textContent = 'Conectando…';
       dbxConnect(code).then(async (r) => {
         await dbxAfterConnect(r);
+        if (arg && arg.onDone) { arg.onDone(); return; } // 2.5: desde la pantalla que tapa la app
         toast('Dropbox conectado');
         const top = pgStack[pgStack.length - 1];
         if (top && top.id === 'chat-dbx') {
@@ -7085,6 +7372,7 @@
       go.disabled = true;
       go.textContent = 'Entrando…';
       chatJoin(key, my, adopt).then((c) => {
+        if (arg && arg.onDone) { arg.onDone(c); return; } // 2.5: desde la pantalla que tapa la app
         const top = pgStack[pgStack.length - 1];
         if (top && top.id === 'chat-join') { top.id = 'chat-conv'; top.arg = c.id; pgRender(); }
       }, (e) => {
@@ -7170,7 +7458,8 @@
         { label: 'Copiar clave', icon: 'check', fn: () => copyText(chatKeyOf(c)) },
         { label: 'Personas', hint: 'Cómo ves a cada uno', icon: 'users', fn: () => pgOpen('chat-people', id) },
         { label: 'Salir de la conversación', hint: 'Solo de este móvil; los demás la siguen teniendo', icon: 'door', fn: () => {
-          actionSheet('¿Salir de «' + c.name + '»?', '', 'Se quita de este móvil. Puedes volver a entrar con la clave.', [
+          const last = !dbxOwn() && !chatConvs().some((x) => x.id !== id && !x.dead); // 2.5: sin ninguna, la app pide invitación
+          actionSheet('¿Salir de «' + c.name + '»?', '', 'Se quita de este móvil. Puedes volver a entrar con la clave.' + (last ? ' Es tu única conversación: sin ninguna, la app te pedirá una invitación para funcionar.' : ''), [
             { label: 'Salir', icon: 'door', fn: () => { chatLeave(id); pgPop(0); pgRender(); } },
           ]);
         } },
@@ -7502,6 +7791,8 @@
     'f-bpmkey'(b) { return bpmkey3(b); },
     home(b) { return home3(b); },
     chat(b) { return chat3(b); },
+    // 2.5: el candado (solo el dueño)
+    lock(b) { return lockPage(b); },
     // 2.3 · el chat
     'chat-dbx'(b, foot, arg) { return chatDbxPage(b, foot, arg); },
     'chat-new'(b, foot) { return chatNewPage(b, foot); },
@@ -7660,6 +7951,21 @@
         };
       })(),
       max: { n: maxDb.items.length, del: Object.keys(maxDb.del).length, syncs: maxSt.n, up: maxSt.up, err: maxSt.err, min: maxSt.at ? Math.round((Date.now() - maxSt.at) / 60000) : null },
+      // 2.5: el candado y la invitación (sin claves, huellas ni sal)
+      lock: (() => {
+        const L = lockGet();
+        const cs = chatConvs();
+        return {
+          own: !!dbxOwn(), convs: cs.length, live: cs.filter((c) => !c.dead).length, gate: gateMode || '', sub: gateSub || undefined,
+          on: L ? !!L.on : null, hasKey: !!(L && L.h), keyOk: !!(L && L.h && LS.get('lockOk', '') === L.h), knownMin: L && L.at ? Math.round((Date.now() - L.at) / 60000) : null,
+          reads: lockSt.reads, fails: lockSt.fails, err: lockSt.err || undefined, own2: lockSt.own || undefined, wrote: lockSt.wrote || undefined,
+          lastMin: lockSt.at ? Math.round((Date.now() - lockSt.at) / 60000) : null,
+        };
+      })(),
+      // 2.5: el paso a la siguiente canción al acabar una (hid: pantalla bloqueada o Safari en segundo plano; how: por
+      // dónde se siguió; mode: pre = precargada, cold = de cero; p: lo que dijo el iPhone al darle a sonar; ms: cuánto
+      // tardó en sonar; back: si no había sonado, ms hasta volver a Safari; w: esperas de red; err: error del audio)
+      adv: advLog.map((e) => Object.assign({}, e, { t: new Date(e.t).toTimeString().slice(0, 8), id0: undefined })),
     };
     if (t) {
       const fb = origFav(t);
@@ -7942,6 +8248,8 @@
       chatTick();
       chatPendingJoin();
       if (maxTok()) maxSyncSoon(4000);
+      // 2.5: el candado se lee al poco de abrir, sin esperar (mientras, vale lo último que se supo)
+      setTimeout(() => lockSync(0), 1200);
     } else tellLogin();
   }
 
