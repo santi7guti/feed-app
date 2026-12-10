@@ -6,7 +6,7 @@
   if (window.top !== window.self || window.__SX_FEED__) return;
   window.__SX_FEED__ = 'app';
 
-  const VERSION = '2.5.0';
+  const VERSION = '2.5.1';
 
   /* ───────────────────────── utilidades ───────────────────────── */
   const $ = (s, r = document) => r.querySelector(s);
@@ -1748,6 +1748,7 @@
   .gtw h3{margin:4px 0 0;font-size:22px;font-weight:800;letter-spacing:-.02em;}
   .gtw p{margin:0 0 4px;max-width:320px;font-size:15px;line-height:1.45;color:var(--mut);}
   .gtl{display:flex;flex-direction:column;align-items:center;gap:0;margin-top:10px;}
+  .gtw p.gtn{font-size:13.5px;line-height:1.4;opacity:.85;}
   .gtl .chsm{min-height:42px;padding:0 14px;font-size:14px;font-weight:600;color:var(--mut);text-decoration:underline;text-underline-offset:3px;}
   .root.ui3 .lkcur{display:flex;align-items:center;gap:10px;margin:2px 2px 8px;font-size:15px;color:var(--mut);}
   .root.ui3 .lkcur b{color:var(--fg);font-family:ui-monospace,Menlo,monospace;word-break:break-all;}
@@ -2112,7 +2113,8 @@
     // al volver a Safari (como mucho cada 20 s) y cada 3 min con la app abierta
     gatePaint();
     document.addEventListener('visibilitychange', () => { if (!document.hidden) { advBack(); if (isOpen) lockSync(20000); } });
-    setInterval(() => { if (isOpen && !document.hidden) lockSync(); }, 30000);
+    // 2.5.1: tapada por el candado, se mira en cada vuelta (cada 30 s), para que al apagarlo entren enseguida
+    setInterval(() => { if (isOpen && !document.hidden) lockSync(gateMode === 'lock' ? 25000 : undefined); }, 30000);
   }
 
   /* ───────────── abrir / cerrar / vistas ───────────── */
@@ -6209,16 +6211,39 @@
     gatePaint(); // 2.5: con Dropbox propio, la app no se tapa nunca
     return j.refresh_token;
   }
+  // 2.5.1: ninguna petición a Dropbox espera más de 15 s, cuerpo incluido. Una que se quedaba colgada (Safari dormido a
+  // mitad) dejaba la pestaña sin volver a mirar el candado ni el chat hasta recargar. Si no contesta, se da por fallida
+  // (`timeout`) y se vuelve a intentar cuando toque, nunca enseguida.
+  const DBX_WAIT = 15000;
+  const dbxTimeoutErr = () => { const e = new Error('Dropbox no contesta (15 s)'); e.timeout = true; e.status = 0; return e; };
+  async function dbxFetch(url, init, read) {
+    const ac = typeof AbortController === 'function' ? new AbortController() : null;
+    let tm = 0;
+    const late = new Promise((resolve, reject) => { tm = setTimeout(() => { if (ac) ac.abort(); reject(dbxTimeoutErr()); }, DBX_WAIT); });
+    try {
+      // (la carrera con `late` cubre también un navegador que no corte la petición al abortar)
+      const work = (async () => {
+        const res = await fetch(url, ac ? Object.assign({}, init, { signal: ac.signal }) : init);
+        return read(res);
+      })();
+      work.catch(() => {}); // (si gana el límite, el fallo de la petición cortada ya no le importa a nadie)
+      return await Promise.race([late, work]);
+    } catch (e) {
+      if (ac && ac.signal.aborted) throw dbxTimeoutErr();
+      throw e;
+    } finally {
+      clearTimeout(tm);
+    }
+  }
   function dbxToken(r, force) {
     const c = dbxAt.get(r) || { tok: '', exp: 0, p: null };
     dbxAt.set(r, c);
     if (!force && c.tok && Date.now() < c.exp - 60000) return Promise.resolve(c.tok);
     if (c.p) return c.p;
-    c.p = fetch(DBX_API + 'oauth2/token', {
+    c.p = dbxFetch(DBX_API + 'oauth2/token', {
       method: 'POST', credentials: 'omit', referrerPolicy: 'no-referrer',
       body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: r, client_id: DBX_KEY }),
-    }).then(async (res) => {
-      const j = await res.json().catch(() => ({}));
+    }, async (res) => ({ res, j: await res.json().catch(() => ({})) })).then(({ res, j }) => {
       if (!res.ok || !j.access_token) {
         const e = new Error(res.status === 400 || res.status === 401 ? 'La llave de Dropbox ya no vale' : 'Dropbox: HTTP ' + res.status);
         e.revoked = res.status === 400 || res.status === 401;
@@ -6247,11 +6272,13 @@
         h['Dropbox-API-Arg'] = dbxArg(arg);
         if (kind === 'up') { h['Content-Type'] = 'application/octet-stream'; init.body = body; }
       }
-      const res = await fetch(url, init);
+      const { res, out, txt } = await dbxFetch(url, init, async (rs) => {
+        if (rs.ok) return { res: rs, out: kind === 'down' ? await rs.text() : await rs.json().catch(() => ({})) };
+        return { res: rs, txt: await rs.text().catch(() => '') };
+      }).catch((e) => { if (e.timeout) dbxSt.last = ep + ' sin respuesta'; throw e; });
       dbxSt.last = ep + ' ' + res.status;
       if (res.status === 401 && k === 0) continue; // llave de acceso caducada: se pide otra una vez
-      if (res.ok) return kind === 'down' ? res.text() : res.json().catch(() => ({}));
-      const txt = await res.text().catch(() => '');
+      if (res.ok) return out;
       let j = null;
       try { j = JSON.parse(txt); } catch (e) { j = null; }
       const er = new Error('Dropbox ' + res.status + (j && j.error_summary ? ': ' + j.error_summary : ''));
@@ -6529,7 +6556,7 @@
   // carpeta entera): es entre amigos. Al bloquear no se borra nada del móvil.
   const NO_GATE = false; // (las pruebas de siempre lo cambian en test/lib.js; en los móviles es siempre false)
   const LOCK_EVERY = 3 * 60000;
-  const lockSt = { reads: 0, fails: 0, err: '', at: 0, busy: false, wrote: 0, own: 0 };
+  const lockSt = { reads: 0, fails: 0, err: '', at: 0, busy: 0, run: 0, stuck: 0, wrote: 0, own: 0 };
   const lockNorm = (k) => String(k || '').normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase();
   async function lockHash(salt, key) {
     const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(salt) + ':' + lockNorm(key)));
@@ -6551,15 +6578,20 @@
     return '';
   }
   // Leer el candado (los demás, no el dueño). `minMs`: no antes de tanto desde la última lectura.
+  // 2.5.1: una lectura que lleva más de 40 s sin acabar ya no frena a la siguiente (con la 2.5.0, una que se quedó
+  // colgada dejaba al amigo tapado aunque el candado se apagara, hasta recargar); lo que traiga tarde se descarta.
   async function lockSync(minMs) {
-    if (NO_GATE || dbxOwn() || lockSt.busy) return;
+    if (NO_GATE || dbxOwn()) return;
+    if (lockSt.busy) { if (Date.now() - lockSt.busy < 40000) return; lockSt.stuck++; }
     const r = lockTok();
     if (!r) { gatePaint(); return; }
     if (Date.now() - lockSt.at < (minMs == null ? LOCK_EVERY : minMs)) return;
-    lockSt.busy = true;
+    const run = ++lockSt.run;
+    lockSt.busy = Date.now();
     lockSt.at = Date.now();
     try {
       const txt = await dbxGet(r, '/candado.json');
+      if (run !== lockSt.run) return;
       let o = null;
       if (txt) { try { o = JSON.parse(txt); } catch (e) { o = undefined; } }
       if (o === undefined || (o && !lockOkFile(o))) throw new Error('candado.json no se entiende');
@@ -6567,12 +6599,13 @@
       lockSt.reads++;
       lockSt.err = '';
     } catch (e) {
+      if (run !== lockSt.run) return;
       lockSt.fails++;
       lockSt.err = dbxErr('candado', e);
       // la llave ya no vale (el dueño desconectó la app en Dropbox): esas conversaciones quedan muertas
       if (e.revoked) chatConvs().forEach((c) => { if (c.r === r) chatPatch(c.id, { dead: true }); });
     } finally {
-      lockSt.busy = false;
+      if (run === lockSt.run) lockSt.busy = 0;
     }
     gatePaint();
   }
@@ -6721,7 +6754,7 @@
     } else {
       const dead = gateMode === 'dead';
       b.innerHTML = `<div class="gtw"><div class="gti">${i('users')}</div><h3>${dead ? 'Tu invitación ya no vale' : 'Solo con invitación'}</h3>
-        <p>${dead ? 'Pide a un amigo del chat que te invite otra vez: toca el enlace que te mande o pega aquí la clave.' : 'Pide a un amigo que ya esté en el chat que te invite: toca el enlace que te mande o pega aquí la clave.'}</p></div><div class="gtj"></div>`;
+        <p>${dead ? 'Pide a un amigo del chat que te invite otra vez: toca el enlace que te mande o pega aquí la clave.' : 'Pide a un amigo que ya esté en el chat que te invite: toca el enlace que te mande o pega aquí la clave.'}</p>${dead ? '' : '<p class="gtn">¿Ya estabas en el chat? Safari borra lo que guarda Soundeo si pasas 7 días sin abrirlo: toca otra vez la invitación y pon el mismo nombre.</p>'}</div><div class="gtj"></div>`;
       chatJoinPage($('.gtj', b), f, {
         key: gateKey,
         onDone: async (c) => {
@@ -6732,8 +6765,10 @@
         },
       });
     }
-    const links = el('<div class="gtl"><button class="chsm gweb">Ver la web de Soundeo</button><button class="chsm gown">¿Creaste tú el chat? Conectar Dropbox</button></div>');
+    // 2.5.1: «Diagnóstico», para que quien está tapado pueda copiarlo y mandarlo (sin claves ni llaves)
+    const links = el('<div class="gtl"><button class="chsm gweb">Ver la web de Soundeo</button><button class="chsm gown">¿Creaste tú el chat? Conectar Dropbox</button><button class="chsm gdiag">Diagnóstico</button></div>');
     $('.gweb', links).addEventListener('click', () => closeApp());
+    $('.gdiag', links).addEventListener('click', () => diagnostics());
     $('.gown', links).addEventListener('click', () => { gateSub = 'dbx'; gateRender(); });
     b.appendChild(links);
   }
@@ -6975,7 +7010,8 @@
   function chatTick() {
     clearTimeout(chatTimer);
     chatTimer = setTimeout(chatTick, 5000);
-    if (!isOpen || document.hidden) return;
+    // 2.5.1: con la app tapada el chat no se usa: no se pregunta a Dropbox (así, mirar el candado no suma peticiones)
+    if (!isOpen || document.hidden || gateMode) return;
     const open = chatOpenId();
     const now = Date.now();
     chatConvs().forEach((c) => {
@@ -7959,6 +7995,7 @@
           own: !!dbxOwn(), convs: cs.length, live: cs.filter((c) => !c.dead).length, gate: gateMode || '', sub: gateSub || undefined,
           on: L ? !!L.on : null, hasKey: !!(L && L.h), keyOk: !!(L && L.h && LS.get('lockOk', '') === L.h), knownMin: L && L.at ? Math.round((Date.now() - L.at) / 60000) : null,
           reads: lockSt.reads, fails: lockSt.fails, err: lockSt.err || undefined, own2: lockSt.own || undefined, wrote: lockSt.wrote || undefined,
+          busySec: lockSt.busy ? Math.round((Date.now() - lockSt.busy) / 1000) : undefined, stuck: lockSt.stuck || undefined, dbxLast: dbxSt.last || undefined,
           lastMin: lockSt.at ? Math.round((Date.now() - lockSt.at) / 60000) : null,
         };
       })(),
