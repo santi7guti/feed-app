@@ -6,7 +6,7 @@
   if (window.top !== window.self || window.__SX_FEED__) return;
   window.__SX_FEED__ = 'app';
 
-  const VERSION = '2.5.1';
+  const VERSION = '2.6.0';
 
   /* ───────────────────────── utilidades ───────────────────────── */
   const $ = (s, r = document) => r.querySelector(s);
@@ -882,6 +882,8 @@
     lock: '<svg viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="9.5" rx="2.4" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><path d="M12 14.4v2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>',
     crownOn: '<svg viewBox="0 0 24 24"><path d="M4.2 17.2 3 8.4l4.9 3.7L12 4.8l4.1 7.3L21 8.4l-1.2 8.8z" fill="currentColor" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M5.2 20.2h13.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
     send: '<svg viewBox="0 0 24 24"><path d="M20.5 3.5 10 14M20.5 3.5 14 20.5l-4-6.5-6.5-4z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    // 2.6 · responder a un mensaje
+    reply: '<svg viewBox="0 0 24 24"><path d="M9.5 6.5 4 12l5.5 5.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><path d="M4.5 12h9a6 6 0 0 1 6 6v1" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   };
 
   /* ───────────────────────── estilos ───────────────────────── */
@@ -1807,6 +1809,22 @@
   .root.ui3 .pg.chtyping .pgh{order:-2;}
   .root.ui3 .pg.chtyping .pgf{order:-1;border-top:0;border-bottom:1px solid var(--line);}
   .root.ui3 .pg.chtyping{padding-bottom:var(--chkb, 0px) !important;}
+  /* 2.6: responder. La cita dentro de la burbuja (tocarla lleva al original), la barra «Respondiendo a…» encima del
+     campo (en su propia línea del pie: va con el campo, también arriba al escribir) y el original marcado un momento */
+  .root.ui3 .mq{display:flex;align-items:center;gap:9px;width:100%;min-width:0;margin:0 0 6px;padding:6px 10px 6px 11px;border-radius:11px;background:rgba(0,0,0,.26);box-shadow:inset 3px 0 0 hsl(var(--ih,20),75%,62%);text-align:left;}
+  .root.ui3 .mq img,.root.ui3 .chre img{flex:none;width:36px;height:36px;border-radius:7px;object-fit:cover;background:var(--s3);}
+  .root.ui3 .mqt{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px;}
+  .root.ui3 .mqt b{font-size:12.5px;font-weight:800;color:hsl(var(--ih,20),75%,70%);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .root.ui3 .mqt span{font-size:13.5px;line-height:1.3;color:var(--mut);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word;}
+  .root.ui3 .mq.gone .mqt span{font-style:italic;}
+  .root.ui3 .msg.rep .mbub{min-width:150px;}
+  .root.ui3 .pg[data-id=chat-conv] .pgf{flex-wrap:wrap;}
+  .root.ui3 .chre{display:none;}
+  .root.ui3 .chre.on{display:flex;align-items:center;gap:9px;flex:1 0 100%;min-width:0;padding:6px 4px 6px 12px;border-radius:13px;background:var(--s1);box-shadow:inset 3px 0 0 hsl(var(--ih,20),75%,62%);}
+  .root.ui3 .chrex{flex:none;display:grid;place-items:center;width:36px;height:36px;border-radius:50%;color:var(--mut);}
+  .root.ui3 .chrex i{width:18px;height:18px;}
+  .root.ui3 .msg.hl .mbub{animation:chhl 1.5s ease-out;}
+  @keyframes chhl{0%,40%{box-shadow:inset 0 0 0 2px var(--acc);}100%{box-shadow:inset 0 0 0 2px transparent;}}
   @media (orientation:portrait),(min-height:501px){
     .root.ui3 .rbtn.max{position:absolute;top:4px;left:-50px;width:40px;height:40px;}
     .root.ui3 .rbtn.max i{width:20px;height:20px;}
@@ -5517,6 +5535,7 @@
     kbSync();
   }
   // `keep`: se repinta la misma pantalla tras un cambio (no se mueve el scroll); si no, se entra o se vuelve a ella.
+  let pgAfter = null; // 2.6: lo que la pantalla quiere hacer después de que pgRender coloque el scroll
   function pgRender(keep) {
     const top = pgStack[pgStack.length - 1];
     if (!top || !pgEl) return;
@@ -5535,9 +5554,11 @@
     pgEl.classList.toggle('sub', pgStack.length > 1);
     pgEl.classList.add('on');
     let title = '';
+    pgAfter = null;
     try {
       title = PAGES[top.id](body, foot, top.arg);
     } catch (e) {
+      pgAfter = null;
       // que un fallo al pintar no deje la pantalla vacía: se dice, se apunta para el diagnóstico y el error sigue su camino
       pgNote('error: ' + short(String((e && e.message) || e), 70));
       body.innerHTML = '<div class="note">No se ha podido abrir esta pantalla. Vuelve atrás y prueba otra vez; si se repite, manda el diagnóstico.</div>';
@@ -5550,6 +5571,8 @@
     paintTabs();
     paintProgress();
     body.scrollTop = y;
+    // 2.6: la pantalla puede decir dónde se queda una vez pintada (la conversación: en el último mensaje)
+    if (pgAfter) { const f = pgAfter; pgAfter = null; try { f(body, !!keep); } catch (e) { setTimeout(() => { throw e; }, 0); } }
     kbSync();
   }
   // Fila que entra en otra pantalla (o hace algo): título, valor actual debajo y › a la derecha.
@@ -6832,14 +6855,22 @@
   const chatSaveSoon = () => { clearTimeout(chatSaveT); chatSaveT = setTimeout(chatSaveAll, 300); };
   // Guardar la copia de una conversación en el móvil (las 400 últimas). Dice si ha cabido: el cursor de Dropbox solo
   // avanza si lo recibido está guardado (si no, al volver se perdería para siempre).
+  // 2.6: al recortar, `cut` apunta el mensaje más nuevo que se ha quitado del móvil: una cita a uno anterior no es
+  // «mensaje borrado», es que ya no está aquí (sigue en Dropbox)
+  function chatTrim(d, n) {
+    if (d.msgs.length <= n) return;
+    const k = d.msgs[d.msgs.length - n - 1].k;
+    if (!d.cut || k > d.cut) d.cut = k;
+    d.msgs = d.msgs.slice(-n);
+  }
   function chatStore(id, d) {
     if (!chatConv(id)) return true;
-    if (d.msgs.length > 400) d.msgs = d.msgs.slice(-400);
+    chatTrim(d, 400);
     const pv = d.v;
     delete d.dirty;
     d.v = rnd(8);
     for (const keep of [0, 150]) {
-      if (keep) d.msgs = d.msgs.slice(-keep); // sin sitio: se quedan menos en el móvil (siguen en Dropbox)
+      if (keep) chatTrim(d, keep); // sin sitio: se quedan menos en el móvil (siguen en Dropbox)
       try {
         localStorage.setItem('sxfeed:chatC:' + id, JSON.stringify(d));
         // (si la marca no cabe, se quita: mejor sin marca que con una que no cuadra)
@@ -6894,6 +6925,8 @@
   }
   const chatLink = (c) => location.origin + '/#sxjoin=' + encodeURIComponent(chatKeyOf(c));
   const chatSt = { polls: 0, last: 0, busy: new Set(), next: {}, errs: 0, err: '', down: 0 };
+  let chatBackK = null; // 2.6: { id, k }: el mensaje que se deja a la vista al volver del Feed del chat
+  const chatReply = new Map(); // 2.6: conversación → la cita del mensaje al que se va a responder (hasta enviar o ✕)
   const msgKey = () => Date.now().toString(36).padStart(9, '0') + '-' + chatMe(true).id + '-' + rnd(4);
   // Varias descargas a la vez, pero pocas
   async function pool(list, n, fn) {
@@ -6903,6 +6936,23 @@
   }
   const MSG_RE = /^\/c\/([a-z0-9]+)\/m\/([a-z0-9-]+)\.json$/;
   const MEM_RE = /^\/c\/([a-z0-9]+)\/p\/([a-z0-9]+)\.json$/;
+  // 2.6 · responder: el mensaje lleva `re`, una copia corta del original (su clave, quién y su texto, o la canción) para
+  // pintar la cita sin buscar nada. Lo que llega de otro móvil no es de fiar: solo lo conocido, como texto y corto, y la
+  // portada solo de los servidores de Soundeo (como en las canciones). Las versiones de antes no lo leen: ven el texto.
+  function cleanRe(o) {
+    if (!o || typeof o !== 'object' || !/^[a-z0-9-]{6,60}$/.test(String(o.k))) return null;
+    const r = { k: String(o.k), from: /^[a-z0-9]{6,20}$/.test(String(o.from)) ? String(o.from) : '', name: typeof o.name === 'string' ? o.name.slice(0, 40) : '' };
+    if (typeof o.t === 'string' && o.t.trim()) r.t = o.t.replace(/\s+/g, ' ').trim().slice(0, 160);
+    else if (snapOk(o.s)) {
+      const s = { id: String(o.s.id) };
+      ['name', 'artist'].forEach((x) => { if (typeof o.s[x] === 'string' && o.s[x]) s[x] = o.s[x].slice(0, 200); });
+      const cv = safeUrl(o.s.cover);
+      if (cv) s.cover = cv;
+      r.s = s;
+    }
+    return r.t || r.s ? r : null;
+  }
+  const reOf = (m) => cleanRe({ k: m.k, from: m.from, name: m.name, t: m.text || '', s: m.s ? { id: m.s.id, name: m.s.name || m.s.full || '', artist: m.s.artist, cover: m.s.cover } : null });
   async function chatPoll(c, full) {
     if (!c || c.gone || c.dead || chatSt.busy.has(c.id)) return false;
     chatSt.busy.add(c.id);
@@ -6967,6 +7017,8 @@
           const sn = cleanSnap(o.s);
           if (sn) m.s = sn;
           if (typeof o.note === 'string' && o.note.trim()) m.note = o.note.slice(0, 300);
+          const re = cleanRe(o.re); // 2.6
+          if (re) m.re = re;
           if (m.text || m.s) got.push(m);
         } catch (e) {}
       });
@@ -7121,6 +7173,7 @@
   function chatLeave(id) {
     chatSaveConvs(chatConvs().filter((c) => c.id !== id));
     chatMem.delete(id);
+    chatReply.delete(id); // 2.6
     LS.del('chatC:' + id);
     LS.del('chatV:' + id);
     const s = chatSeen();
@@ -7156,6 +7209,7 @@
     if (m.text) body.text = m.text;
     if (m.s) body.s = m.s;
     if (m.note) body.note = m.note;
+    if (m.re) body.re = m.re; // 2.6
     m._pend = true;
     m._fail = false;
     chatChanged(c.id);
@@ -7209,6 +7263,9 @@
     if (back) {
       // al volver del Feed del chat: la conversación, sin entrada nueva en el historial (si no, se acumulan pasos atrás
       // que no hacen nada); la entrada en la que se está pasa a ser la suya
+      // 2.6: con el mensaje de la canción que se tocó a la vista (como en WhatsApp: vuelves a donde estabas)
+      const pk = SS.get('chatPlayK', null);
+      chatBackK = pk && pk.id === id && typeof pk.k === 'string' ? { id, k: pk.k } : null;
       pgStack = [{ id: 'chat', arg: null, scroll: 0 }, { id: 'chat-conv', arg: id, scroll: 0 }];
       try { history.replaceState({ sx: stack.length - 1, pg: 1 }, '', location.href); } catch (e) {}
       pgNote('abrir');
@@ -7219,9 +7276,10 @@
     pgOpen('chat-conv', id);
   }
   // Tocar una canción del chat: el Feed con las canciones de la conversación, en esa; ‹ vuelve a la conversación
-  function chatPlay(id, tid) {
+  function chatPlay(id, tid, k) {
     const c = chatConv(id);
     if (!c) return;
+    if (k) SS.set('chatPlayK', { id, k }); // 2.6: el mensaje tocado, para dejarlo a la vista al volver (también tras recargar)
     const s = mkSrc({ kind: 'chat', key: 'chat', conv: id, title: c.name, url: storedUrl('chat', id) });
     storedFill(s);
     const t = s.tracks.find((x) => x.id === String(tid));
@@ -7503,13 +7561,17 @@
     }
     b.innerHTML = '<div class="chmsgs"></div>';
     chatBoxEvents($('.chmsgs', b), id);
-    foot.innerHTML = `<div class="chbar"><input class="chtx" type="text" maxlength="1000" enterkeyhint="send" autocomplete="off" placeholder="Mensaje"><button class="chfake" aria-label="Escribir"></button><button class="chsend" aria-label="Enviar">${i('send')}</button></div>`;
+    // 2.6: encima del campo, la barra «Respondiendo a…» (va con el campo: arriba mientras se escribe)
+    foot.innerHTML = `<div class="chre"></div><div class="chbar"><input class="chtx" type="text" maxlength="1000" enterkeyhint="send" autocomplete="off" placeholder="Mensaje"><button class="chfake" aria-label="Escribir"></button><button class="chsend" aria-label="Enviar">${i('send')}</button></div>`;
     const inp = $('.chtx', foot);
     const send = () => {
       const v = inp.value.trim();
       if (!v) return;
       inp.value = '';
-      chatSend(c, { text: v.slice(0, 1000) });
+      const re = chatReply.get(id);
+      chatReply.delete(id);
+      chatReBar(id);
+      chatSend(c, re ? { text: v.slice(0, 1000), re } : { text: v.slice(0, 1000) });
     };
     $('.chsend', foot).addEventListener('click', send);
     $('.chsend', foot).addEventListener('mousedown', (e) => e.preventDefault()); // (enviar no cierra el teclado)
@@ -7518,22 +7580,56 @@
     // completa, al cerrarlo la app se quedaba descolocada. En el buscador no pasa porque su campo está arriba. Así que el
     // campo de abajo es solo la entrada: al tocarlo, sube arriba (como el del buscador) y entonces se abre el teclado;
     // al cerrar el teclado vuelve abajo.
-    $('.chfake', foot).addEventListener('click', () => {
-      pgEl.classList.add('chtyping');
-      try { inp.focus(); } catch (e) {}
-      chatKbFit();
-      [250, 600].forEach((ms) => setTimeout(chatKbFit, ms));
-      setTimeout(() => { if (shadow.activeElement !== inp && pgEl.classList.contains('chtyping')) chatTypingOff(); }, 900); // (si no llegó a abrirse el teclado)
-    });
+    $('.chfake', foot).addEventListener('click', chatTypeStart);
     inp.addEventListener('focusout', () => setTimeout(() => {
       if (shadow.activeElement === inp || !pgEl.classList.contains('chtyping')) return;
       chatTypingOff();
       chatScrollEnd();
     }, 150));
+    // 2.6: al entrar, en el último mensaje; al volver del Feed de una canción, con esa canción a la vista; y al volver
+    // de una pantalla de encima (Personas), donde estaba (lo pone pgRender). Antes pgRender dejaba siempre el principio.
+    const top = pgStack[pgStack.length - 1];
+    const again = !!top && top.cv === id;
+    if (top) top.cv = id;
+    const back = chatBackK && chatBackK.id === id ? chatBackK.k : '';
+    chatBackK = null;
     chatPaintMsgs(id, true);
+    chatReBar(id);
+    pgAfter = (body, keep) => {
+      if (keep || again) return;
+      if (back && chatShowMsg(back)) return;
+      body.scrollTop = body.scrollHeight;
+    };
     chatMarkSeen(id);
     chatNow(id);
     return c.name;
+  }
+  // Tocar el campo (o «Responder»): sube arriba y entonces se abre el teclado (2.3.1). Tiene que ir dentro del toque:
+  // el iPhone solo abre el teclado si el foco se pone en respuesta a un toque.
+  function chatTypeStart() {
+    const inp = pgEl && $('.pgf .chtx', pgEl);
+    if (!inp) return;
+    pgEl.classList.add('chtyping');
+    try { inp.focus(); } catch (e) {}
+    chatKbFit();
+    [250, 600].forEach((ms) => setTimeout(chatKbFit, ms));
+    setTimeout(() => { if (pgEl && shadow.activeElement !== inp && pgEl.classList.contains('chtyping')) chatTypingOff(); }, 900); // (si no llegó a abrirse el teclado)
+  }
+  // 2.6 · deja un mensaje a la vista (en el medio) y, con `flash`, lo marca un momento. Dice si estaba en la conversación.
+  function chatShowMsg(k, flash) {
+    const body = pgEl && $('.pgb', pgEl);
+    const m = body && $$('.chmsgs .msg', body).find((x) => x.dataset.k === k);
+    if (!m) return false;
+    const b = body.getBoundingClientRect();
+    const r = m.getBoundingClientRect();
+    body.scrollTop += r.top - b.top - Math.max(0, (b.height - r.height) / 2);
+    if (flash) {
+      m.classList.remove('hl');
+      void m.offsetWidth; // (para que la animación vuelva a empezar si se toca otra vez)
+      m.classList.add('hl');
+      setTimeout(() => m.classList.remove('hl'), 1600);
+    }
+    return true;
   }
   // Escribiendo: los mensajes terminan donde empieza el teclado (lo que Safari deja ver), con lo último a la vista
   const chatScrollEnd = () => { const b = pgEl && $('.pgb', pgEl); if (b) b.scrollTop = b.scrollHeight; };
@@ -7568,6 +7664,7 @@
     let html = '';
     let day = '';
     let prev = '';
+    const ks = new Set(d.msgs.map((x) => x.k)); // 2.6: para saber si el original de una cita sigue aquí
     d.msgs.forEach((m) => {
       const dl = dayLabel(m.at || Date.now());
       if (dl !== day) { html += `<div class="chday">${esc(dl)}</div>`; day = dl; prev = ''; }
@@ -7584,15 +7681,26 @@
         const cv = safeUrl(s.cover);
         inner = `<button class="mtrk" data-id="${esc(s.id)}"><img alt="" loading="lazy" src="${esc(cv ? coverAt(cv, '110') || cv : '')}"><span class="mtt"><b>${esc(s.name || s.full || '')}</b><small>${esc([s.artist, s.mix].filter(Boolean).join(' · '))}</small>${bits ? '<em>' + esc(bits) + '</em>' : ''}</span><span class="mplay">${i('play')}</span></button>${m.note ? '<div class="mnote">' + esc(m.note) + '</div>' : ''}`;
       } else inner = `<div class="mtxt">${esc(m.text || '')}</div>`;
-      html += `<div class="msg ${mine ? 'me' : 'ot'}${m.s ? ' trk' : ''}" data-k="${esc(m.k)}">${head}<div class="mbub">${inner}</div><div class="mtime">${hhmm(m.at || Date.now())}${st ? ' · ' + st : ''}</div></div>`;
+      // 2.6: la cita de una respuesta. Si el original ya no está y no es de antes de lo que guarda este móvil (`cut`), lo
+      // ha borrado quien lo envió: «Mensaje borrado». Si es de antes, se enseña la copia que lleva la respuesta.
+      if (m.re) {
+        const q = reBits(id, m.re);
+        const gone = !ks.has(m.re.k) && !(d.cut && m.re.k <= d.cut);
+        inner = (gone
+          ? `<div class="mq gone" style="--ih:${q.hue}"><span class="mqt"><b>${esc(q.name)}</b><span>Mensaje borrado</span></span></div>`
+          : `<button class="mq" data-q="${esc(m.re.k)}" style="--ih:${q.hue}">${q.img}<span class="mqt"><b>${esc(q.name)}</b><span>${esc(q.txt)}</span></span></button>`) + inner;
+      }
+      html += `<div class="msg ${mine ? 'me' : 'ot'}${m.s ? ' trk' : ''}${m.re ? ' rep' : ''}" data-k="${esc(m.k)}">${head}<div class="mbub">${inner}</div><div class="mtime">${hhmm(m.at || Date.now())}${st ? ' · ' + st : ''}</div></div>`;
     });
     box.innerHTML = html;
     $$('.mtrk img', box).forEach((im) => { im.onerror = () => { const s = d.msgs.find((y) => y.s && String(y.s.id) === im.closest('.mtrk').dataset.id); const u = s && safeUrl(s.s.cover); if (u && im.src !== u) im.src = u; }; });
+    reImgFallback(box);
     if (atEnd) body.scrollTop = body.scrollHeight;
   }
-  // Toques en la conversación (una vez por pantalla, no por repintado): canción, reintentar y mantener pulsado un mensaje
-  // tuyo para borrarlo. Lo de mantener pulsado, como en la Lista: un dedo que se mueve más de 8 px no cuenta, y al soltar
-  // se anula el toque (si no, cae en la sombra y cierra el menú recién abierto).
+  // Toques en la conversación (una vez por pantalla, no por repintado): canción, reintentar, la cita de una respuesta y
+  // mantener pulsado un mensaje (2.6: cualquiera, para responder; los tuyos, también para borrarlos). Lo de mantener
+  // pulsado, como en la Lista: un dedo que se mueve más de 8 px no cuenta, y al soltar se anula el toque (si no, cae en
+  // la sombra y cierra el menú recién abierto).
   function chatBoxEvents(box, id) {
     let lp = null;
     let fired = false;
@@ -7600,7 +7708,7 @@
     box.addEventListener('touchstart', (e) => {
       cancel();
       fired = false;
-      const m = e.touches.length === 1 && e.target.closest ? e.target.closest('.msg.me') : null;
+      const m = e.touches.length === 1 && e.target.closest ? e.target.closest('.msg') : null;
       if (!m) return;
       const p = e.touches[0];
       lp = { x: p.clientX, y: p.clientY, timer: setTimeout(() => { fired = true; lp = null; chatMsgMenu(id, m.dataset.k); }, 480) };
@@ -7613,7 +7721,7 @@
     box.addEventListener('touchend', (e) => { cancel(); if (fired) { fired = false; if (e.cancelable) e.preventDefault(); } }, { passive: false });
     box.addEventListener('touchcancel', () => { cancel(); fired = false; }, { passive: true });
     box.addEventListener('contextmenu', (e) => {
-      const m = e.target.closest && e.target.closest('.msg.me');
+      const m = e.target.closest && e.target.closest('.msg');
       if (!m) return;
       e.preventDefault();
       chatMsgMenu(id, m.dataset.k);
@@ -7627,21 +7735,74 @@
         if (c && m) chatPut(c, m);
         return;
       }
+      // 2.6: tocar la cita de una respuesta lleva al mensaje original y lo marca un momento
+      const q = e.target.closest && e.target.closest('.mq');
+      if (q) {
+        if (q.dataset.q && !chatShowMsg(q.dataset.q, true)) toast('Ese mensaje ya no está en este móvil');
+        return;
+      }
       const t = e.target.closest && e.target.closest('.mtrk');
-      if (t) chatPlay(id, t.dataset.id);
+      if (t) chatPlay(id, t.dataset.id, (t.closest('.msg') || { dataset: {} }).dataset.k);
     });
   }
   function chatMsgMenu(id, k) {
     const c = chatConv(id);
     const m = chatData(id).msgs.find((x) => x.k === k);
     if (!c || !m) return;
-    actionSheet('Tu mensaje', m.s ? [m.s.name, m.s.artist].filter(Boolean).join(' · ') : short(m.text, 60), '', [
-      { label: 'Borrar mensaje', hint: 'Desaparece para todos', icon: 'close', fn: () => {
+    const me = chatMe(false);
+    const mine = !!me && m.from === me.id;
+    const opts = [];
+    // 2.6: responder a cualquiera ya enviado (uno que no ha llegado a Dropbox los demás no lo tienen)
+    if (!m._pend && !m._fail && !c.gone && !c.dead) opts.push({ label: 'Responder', icon: 'reply', fn: () => chatReplyTo(id, m) });
+    if (mine) {
+      opts.push({ label: 'Borrar mensaje', hint: 'Desaparece para todos', icon: 'close', fn: () => {
         actionSheet('¿Borrar el mensaje?', '', 'Desaparece para todos la próxima vez que miren. No se puede deshacer.', [
           { label: 'Borrar', icon: 'close', fn: () => chatDelete(c, m) },
         ]);
-      } },
-    ]);
+      } });
+    }
+    if (!opts.length) return;
+    actionSheet(mine ? 'Tu mensaje' : memName(id, m.from, m.name), m.s ? [m.s.name, m.s.artist].filter(Boolean).join(' · ') : short(m.text, 60), '', opts);
+  }
+  // 2.6 · «Responder»: la barra «Respondiendo a…» encima del campo, y el campo sube y abre el teclado (en el mismo toque)
+  function chatReplyTo(id, m) {
+    const re = reOf(m);
+    if (!re) return;
+    chatReply.set(id, re);
+    chatReBar(id);
+    chatTypeStart();
+  }
+  // Lo que se ve de una cita: quién (como lo ves tú: «Tú», o el nombre que le has puesto) y su texto, o la portada
+  // pequeña y la canción
+  function reBits(id, re) {
+    const cv = re.s && safeUrl(re.s.cover);
+    return {
+      name: memName(id, re.from, re.name),
+      img: cv ? `<img alt="" data-f="${esc(cv)}" src="${esc(coverAt(cv, '110') || cv)}">` : '', // (data-f: la portada tal cual, si la pequeña falla)
+      txt: re.t || (re.s ? [re.s.name, re.s.artist].filter(Boolean).join(' · ') : ''),
+      hue: hueOf(re.from),
+    };
+  }
+  const reImgFallback = (box) => $$('img[data-f]', box).forEach((im) => { im.onerror = () => { if (im.dataset.f && im.src !== im.dataset.f) im.src = im.dataset.f; }; });
+  // La barra «Respondiendo a…» (con ✕ para no responder); si no se responde a nada, no se ve
+  function chatReBar(id) {
+    const bar = pgEl && $('.pgf .chre', pgEl);
+    if (!bar) return;
+    const body = $('.pgb', pgEl);
+    const atEnd = !!body && body.scrollHeight - body.scrollTop - body.clientHeight < 80;
+    const re = chatReply.get(id);
+    bar.classList.toggle('on', !!re);
+    if (!re) bar.textContent = '';
+    else {
+      const q = reBits(id, re);
+      bar.style.setProperty('--ih', String(q.hue));
+      bar.innerHTML = `${q.img}<span class="mqt"><b>${esc(q.name === 'Tú' ? 'Respondiendo a tu mensaje' : 'Respondiendo a ' + q.name)}</b><span>${esc(q.txt)}</span></span><button class="chrex" aria-label="No responder">${i('xs')}</button>`;
+      const x = $('.chrex', bar);
+      x.addEventListener('mousedown', (e) => e.preventDefault()); // (quitarla no cierra el teclado)
+      x.addEventListener('click', () => { chatReply.delete(id); chatReBar(id); });
+      reImgFallback(bar);
+    }
+    if (atEnd) body.scrollTop = body.scrollHeight; // (la barra quita alto: que lo último siga a la vista)
   }
   // Enviar una canción (desde ⋯ o el botón «Enviar» junto a la portada): elegir conversación, nota opcional y Enviar
   function sendToChat(t) {
@@ -7980,7 +8141,7 @@
         const me = chatMe(false);
         return {
           me: !!me, named: !!(me && me.name), dbx: dbxOwn() ? 'conectado' : chatConvs().length ? 'con claves' : 'no',
-          convs: chatConvs().map((c) => { const d = chatData(c.id); return { n: d.msgs.length, mem: Object.keys(d.mem).length, unread: unreadOf(c.id), gone: !!c.gone, dead: !!c.dead, cur: !!d.cur, min: c.at ? Math.round((Date.now() - c.at) / 60000) : null }; }),
+          convs: chatConvs().map((c) => { const d = chatData(c.id); return { n: d.msgs.length, mem: Object.keys(d.mem).length, unread: unreadOf(c.id), gone: !!c.gone, dead: !!c.dead, cur: !!d.cur, min: c.at ? Math.round((Date.now() - c.at) / 60000) : null, re: d.msgs.filter((m) => m.re).length, cut: !!d.cut }; }),
           polls: chatSt.polls, down: chatSt.down, errs: chatSt.errs, err: chatSt.err, lastS: chatSt.last ? Math.round((Date.now() - chatSt.last) / 1000) : null,
           calls: dbxSt.calls, fails: dbxSt.fails, last: dbxSt.last, log: dbxSt.errs.map((e) => ({ s: Math.round((Date.now() - e.t) / 1000), w: e.w, m: e.m })),
           fresh: stSt,
